@@ -1,0 +1,562 @@
+<!DOCTYPE html>
+<html lang="id"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Lab model fisik Bendung Karangdoro</title>
+<meta name="claude:search" content="Aplikasi satu jendela untuk merancang dan menyimulasikan model fisik bendung: isi parameter geometri, debit, laboratorium, dan skema skala di pohon modul, tekan Jalankan, lalu baca profil muka air, loncatan hidraulik, pemeriksaan efek skala, dan matriks keputusan. Desain dapat disimpan, dibandingkan, dan diunduh sebagai config untuk Colab. Mirip POM-QM atau Delft3D GUI dengan mesin persamaan air dangkal di peramban.">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Barlow+Semi+Condensed:wght@600;700&family=Barlow:wght@400;500;600&display=swap">
+<style>
+/* VOICE kerja lab; IDEA meja kerja uji model bendung; PICTURE potongan memanjang bendung dengan muka air hidup; COLOUR kepala biru dalam #12324a, air #1f7fc4, beton #9aa4aa, loncatan jingga #e07b22; TYPE Barlow; LAYOUT bilah alat, pohon modul, panel kerja */
+:root{color-scheme:light dark;--bg:light-dark(#fff,#0d1820);--card:light-dark(#fff,#13222c);--soft:light-dark(#edf3f6,#1a2d39);--ink:light-dark(#11222c,#e8f1f5);--mut:light-dark(#4f6370,#a3b6c1);--line:light-dark(#cad7de,#2d4655);--air:light-dark(#1f7fc4,#58aee8);--air2:light-dark(rgba(31,127,196,.18),rgba(88,174,232,.22));--beton:light-dark(#aab3b8,#566670);--jg:light-dark(#d26a12,#f29a4a);--ok:light-dark(#0a7a3c,#4cc87e);--kr:light-dark(#b8322a,#ff7a6e);--wa:light-dark(#9a5b00,#f0b340);--head:#12324a;--c1:light-dark(#1f7fc4,#58aee8);--c2:light-dark(#d26a12,#f29a4a);--c3:light-dark(#0b8f73,#22c4a0);--c4:light-dark(#6a4ce2,#a394f5);--c5:light-dark(#b8322a,#ff7a6e);--c6:light-dark(#5b6b2a,#b7cc6a)}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}html,body{min-height:100%}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.5 Barlow,Arial,sans-serif;overflow-x:clip}
+h1,h2,h3{font-family:"Barlow Semi Condensed",Barlow,Arial,sans-serif;line-height:1.1;margin:0;text-wrap:balance}h1{font-size:clamp(26px,3.4vw,40px)}h2{font-size:24px}h3{font-size:18px}p{margin:0;max-width:75ch}
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+</style></head><body>
+<style>
+#top{background:var(--head);color:#fff;display:flex;flex-wrap:wrap;gap:8px 16px;align-items:center;padding:10px 16px;position:sticky;top:0;z-index:5}#top>b{font:700 24px "Barlow Semi Condensed",sans-serif;white-space:nowrap}#top>b small{font:500 15px Barlow;color:#bcd2e0;margin-left:8px}
+#top .tb{display:flex;flex-wrap:wrap;gap:6px;flex:1 1 auto;align-items:center}
+button,select,input,textarea{font:inherit;color:inherit}button,select{min-height:44px;border:1px solid var(--line);background:var(--card);border-radius:6px;padding:8px 14px;cursor:pointer;max-width:100%}button:hover:not(:disabled){background:var(--soft)}:focus-visible{outline:3px solid var(--air);outline-offset:2px}
+#top button,#top select{background:transparent;color:#fff;border-color:#4d7590}#top select option{color:#111}#top button:hover:not(:disabled){background:#1d4b6a}#top button:disabled{opacity:.45;cursor:default}#top #b-run{background:#fff;color:var(--head);border-color:#fff;font-weight:700;padding-inline:24px}#top #b-run:hover{background:#dcecf6}#ker{color:#bcd2e0;font-size:14px}
+#ins{padding:9px 16px;background:light-dark(#fde9c4,#4a3a14);border-bottom:1px solid var(--line);font-size:15px;display:flex;flex-wrap:wrap;gap:6px 16px;align-items:center}#ins.ok{background:light-dark(#d9f0df,#173d25)}#ins.err{background:light-dark(#f9d9d3,#57231b)}#ins.run{background:light-dark(#dcecf6,#16344a)}
+#pg{flex:1 1 200px;max-width:420px;height:10px;background:var(--soft);border-radius:5px;overflow:hidden;display:none}#pg i{display:block;height:100%;background:var(--air);width:0}
+</style>
+<header id="top"><b>Karangdoro Lab<small>model fisik bendung</small></b>
+<div class="tb"><button id="b-new">Baru</button><button id="b-open">Buka</button><button id="b-save">Simpan</button><button id="b-saveas">Simpan sebagai</button><button id="b-undo" disabled>Urungkan</button>
+<select id="b-mode" aria-label="Mode simulasi"><option value="cepat">Mode cepat (dx 0,5 m)</option><option value="penuh">Mode penuh (dx config)</option></select><button id="b-run">Jalankan</button></div>
+<span id="ker">Kernel: peramban</span><input type="file" id="f-open" accept=".json" hidden></header>
+<div id="ins" role="status" aria-live="polite"><span id="ins-t"><b>Petunjuk:</b> ubah parameter di pohon modul kiri, pratinjau analitis langsung berubah, lalu tekan <b>Jalankan</b> untuk simulasi numerik.</span><div id="pg"><i></i></div></div>
+
+<style>
+#app{display:grid;grid-template-columns:250px minmax(0,1fr);align-items:start}
+#tree{border-right:1px solid var(--line);background:var(--soft);min-height:calc(100vh - 110px);padding:12px 8px 30px;align-self:stretch}#tree h3{margin:16px 8px 4px;font-size:16px;color:var(--mut)}#tree h3:first-child{margin-top:4px}
+#tree button{display:flex;justify-content:space-between;gap:8px;width:100%;text-align:left;border:0;background:transparent;min-height:38px;padding:6px 10px 6px 16px}#tree button:hover:not([aria-current]){background:var(--card)}#tree button[aria-current]{background:var(--head);color:#fff;font-weight:600}#tree button i{font-style:normal;font-size:13px;color:var(--mut)}#tree button[aria-current] i{color:#cfe2ee}
+#tree summary{display:none}
+#isi{padding:20px max(16px,2vw) 56px;max-width:1280px;display:grid;gap:18px}
+.card{background:var(--card);border:1px solid var(--line);border-radius:8px;padding:16px}.row{display:flex;flex-wrap:wrap;gap:10px;align-items:center}.mut{color:var(--mut)}.sm{font-size:14px}
+.two{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:18px}
+.tiles{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,190px),1fr));gap:12px}.tile{background:var(--card);border:1px solid var(--line);border-radius:8px;padding:12px 14px}.tile span{display:block;font-size:14px;color:var(--mut)}.tile b{font:700 28px/1.15 "Barlow Semi Condensed",sans-serif;white-space:nowrap}.tile small{display:block;font-size:14px}
+.ok{color:var(--ok)}.kr{color:var(--kr)}.wa{color:var(--wa)}
+.f{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,250px),1fr));gap:12px 18px}.f label{display:grid;gap:3px;font-size:15px}.f label span{color:var(--mut);font-size:14px}
+.f input,.f select,.tbl input,.tbl select{width:100%;min-height:42px;border:1px solid var(--line);background:var(--card);border-radius:4px;padding:6px 9px;font-size:16px}.f .u{display:flex;align-items:center;gap:6px}.f .u em{font-style:normal;color:var(--mut);font-size:14px;white-space:nowrap}
+.f input.ubah,.tbl input.ubah{border-color:var(--jg);box-shadow:inset 3px 0 0 var(--jg)}
+.scroll{overflow-x:auto}table{border-collapse:collapse;width:100%}th,td{text-align:left;padding:7px 10px 7px 0;border-bottom:1px solid var(--line);vertical-align:middle}th{font-weight:600;color:var(--mut);font-size:14px}.num td:not(:first-child),.num th:not(:first-child){text-align:right;font-variant-numeric:tabular-nums;white-space:nowrap}
+.tbl th{padding:6px}.tbl td{padding:3px 4px;border:0}.tbl .x{min-height:40px;padding:4px 12px;border:0;color:var(--kr);background:transparent}
+.fig{position:relative;height:340px}.fig svg{position:absolute;inset:0;width:100%;height:100%}svg text{font-family:Barlow,Arial,sans-serif;fill:var(--ink);font-size:13px}.halo{paint-order:stroke;stroke:var(--card);stroke-width:4px;stroke-linejoin:round}.ax text{fill:var(--mut);font-size:12px}
+.leg{display:flex;flex-wrap:wrap;gap:4px 16px;font-size:14px;margin-top:6px}.leg i{display:inline-block;width:18px;height:3px;vertical-align:middle;margin-right:6px}
+.bb{display:grid;grid-template-columns:minmax(100px,170px) 1fr 64px;gap:10px;align-items:center;font-size:15px;padding-block:3px}.bb>div{height:18px;background:var(--soft);position:relative}.bb i{display:block;height:100%;background:var(--air)}.bb b{text-align:right;font-variant-numeric:tabular-nums}
+.chip{display:inline-block;padding:1px 8px;border-radius:10px;font-size:13px;font-weight:600;background:var(--soft)}.chip.ok{background:light-dark(#d9f0df,#173d25)}.chip.kr{background:light-dark(#f9d9d3,#57231b)}.chip.wa{background:light-dark(#fde9c4,#4a3a14)}
+.lib{display:grid;grid-template-columns:repeat(auto-fill,minmax(min(100%,280px),1fr));gap:12px}.lib .card{display:grid;gap:8px}.lib .card.on{border-color:var(--air);box-shadow:0 0 0 2px var(--air)}
+pre{overflow:auto;max-height:420px;background:var(--soft);padding:12px;border-radius:6px;font-size:13px}
+dialog{border:1px solid var(--line);border-radius:10px;background:var(--card);color:var(--ink);max-width:520px;width:calc(100% - 32px);padding:22px}dialog::backdrop{background:#0008}
+.stale{outline:2px dashed var(--wa);outline-offset:4px}
+@media(max-width:900px){#top{position:static}#app{grid-template-columns:minmax(0,1fr)}#tree{min-height:0;border:0;border-bottom:1px solid var(--line);padding:0 8px}#tree summary{display:list-item;padding:11px 8px;font-weight:600;cursor:pointer}#top .tb{order:3;flex-basis:100%}.two{grid-template-columns:minmax(0,1fr)}}
+@media(max-width:600px){.fig{height:280px}.card{padding:12px}table{font-size:14px}}
+</style>
+<div id="app"><nav id="tree" aria-label="Pohon modul"><details id="tree-d" open><summary>Menu modul</summary><div id="tree-i"></div></details></nav>
+<main id="isi"><p class="mut">Memuat aplikasi…</p></main></div>
+
+<dialog id="dlg"><form id="dlg-f" method="dialog"><h2 id="dlg-h">Simpan desain</h2><div class="f" style="margin-block:16px"><label>Versi desain<input id="dlg-v" required></label><label>Catatan perubahan<input id="dlg-c"></label></div><div class="row"><button id="dlg-ok" style="background:var(--head);color:#fff;border-color:var(--head)">Simpan</button><button type="button" id="dlg-x">Batal</button></div></form></dialog>
+
+<script>
+function KERNEL(){
+const g=9.81,VERSI='2.0-js';
+const DEF={
+ meta:{proyek:"Uji Model Fisik Bendung Karangdoro",catatan:"Konfigurasi bawaan (SID + denah lab ITS)",versi_desain:"D-01"},
+ hidraulik:{crest:106.80,up:105.80,MAB:108.90,Cd:1.4,B_bersih:42.0,n_pilar:2,t_pilar:0.5,Kp:0.01,Ka:0.10,B_pembilas:4.8,side_crest:108.30,Bs:42.0,Q_mode:"MAB",Q_manual:348.0},
+ geometri:{L_hulu:54.0,x_mercu:21.46,Hd:2.10,L_wes:0.90,L_peluncur:8.86,floor:98.30,Lb:20.0,sill:99.30,L_naik_sill:0.96,b_sill:1.0,L_transisi:17.72,dn:100.00,L_saluran:51.92,river:95.80,bT:36.0,nM_dn:0.030,n_beton:0.015,d50:25.0,W_domain:80.0},
+ skenario:[{nama:"Q normal",Q:25.0},{nama:"Q uji terdahulu",Q:140.0},{nama:"Ambang pelimpah samping",Q:"ambang"},{nama:"Q rencana",Q:"rencana"}],
+ lab:{W_bendung:2.00,W_saluran:3.00,L_tersedia:10.30,crest_lab:0.72,dinding:1.04,pompa_Ls:30.0,faktor_pompa:1.1,akurasi_mm:0.1,Q_galat:25.0},
+ skema:[{nama:"1:25",nL:25,nh:25},{nama:"1:30",nL:30,nh:30},{nama:"1:40",nL:40,nh:40},{nama:"H1:40/V1:20",nL:40,nh:20},{nama:"H1:40/V1:25",nL:40,nh:25},{nama:"H1:40/V1:30",nL:40,nh:30}],
+ kriteria:{Hm_min:70.0,Re_min:1.0e5,We_min:110.0,d50_min:0.22,galat_maks:5.0,e_maks:1.5},
+ matriks:{bobot:{Hidraulik:0.30,Distorsi:0.20,Ruang:0.15,Pompa:0.25,Ketelitian:0.10},
+  skor:{"1:25":[5,5,2,1,4],"1:30":[4,5,4,2,3],"1:40":[2,5,5,4,2],"H1:40/V1:20":[5,1,5,1,5],"H1:40/V1:25":[5,2,5,2,4],"H1:40/V1:30":[4,3,5,3,3]}},
+ numerik:{dx_p:0.25,cfl:0.45,t_end_p:400.0,Q_uji:"rencana",skema_uji:["1:30","H1:40/V1:30"],skema_kepekaan:"1:30",
+  bahan:[{nama:"akrilik/PVC",n:0.009},{nama:"mortar halus",n:0.012},{nama:"mortar kasar",n:0.016}],
+  jalankan:{C:true,D:true,E_kekasaran:true,E_startup:true}}
+};
+const clone=o=>JSON.parse(JSON.stringify(o));
+const isObj=v=>v&&typeof v==='object'&&!Array.isArray(v);
+function lengkapi(cfg,dasar){
+ const d=clone(dasar||DEF); if(!cfg) return d;
+ for(const k in cfg){ if(isObj(cfg[k])&&isObj(d[k])&&k!=='skor'&&k!=='bobot') d[k]=lengkapi(cfg[k],d[k]); else d[k]=clone(cfg[k]); }
+ return d;
+}
+function validasi(c){
+ const w=[],H=c.hidraulik,G=c.geometri;
+ if(!(H.up<H.crest)) w.push('Elevasi apron hulu harus di bawah mercu.');
+ if(!(H.crest<H.side_crest)) w.push('Mercu pelimpah samping sebaiknya di atas mercu utama.');
+ if(H.Q_mode==='MAB'&&!(H.MAB>H.crest)) w.push('MAB harus di atas mercu.');
+ if(!(G.floor<G.sill&&G.sill<G.dn+5)) w.push('Urutan elevasi lantai kolam < ambang akhir tidak terpenuhi.');
+ if(!(G.floor<H.crest)) w.push('Lantai kolam harus di bawah mercu.');
+ if(G.L_peluncur<=G.L_wes) w.push('Panjang peluncur harus lebih besar dari panjang lengkung WES.');
+ if(G.river>=G.dn) w.push('Dasar sungai harus di bawah dasar saluran hilir (terjunan).');
+ for(const s of c.skema) if(!(s.nL>0&&s.nh>0)) w.push(`Skala ${s.nama} tidak valid.`);
+ const nm=c.skema.map(s=>s.nama);
+ for(const s of [...c.numerik.skema_uji,c.numerik.skema_kepekaan]) if(s&&!nm.includes(s)) w.push(`Skema uji '${s}' tidak ada di daftar skema.`);
+ return w;
+}
+function interp(x,X,Z){ // X ascending
+ if(x<=X[0]) return Z[0]; const n=X.length; if(x>=X[n-1]) return Z[n-1];
+ let lo=0,hi=n-1; while(hi-lo>1){const m=(lo+hi)>>1; if(X[m]<=x) lo=m; else hi=m;}
+ return Z[lo]+(Z[hi]-Z[lo])*(x-X[lo])/(X[hi]-X[lo]);
+}
+function Mesin(cfg){
+ const c=lengkapi(cfg),H=c.hidraulik,G=c.geometri,L=c.lab,M={cfg:c,H,G,LAB:L};
+ M.C=H.Cd*2/3*Math.sqrt(2/3*g); M.Lch=G.L_transisi+G.L_saluran;
+ // profil
+ const cr=H.crest,up=H.up,xc=G.x_mercu,Hd=G.Hd,f=Hd/2.10;
+ let P=[[-G.L_hulu,up],[xc-1.46*f,up],[xc-0.91*f,Math.max(up,cr-0.28*f)],[xc-0.46*f,Math.max(up,cr-0.05*f)]];
+ for(let i=0;i<10;i++){const x=G.L_wes*i/9; P.push([xc+x,cr-Math.pow(x,1.85)/(2*Math.pow(Hd,0.85))]);}
+ const xt=xc+G.L_peluncur,xb=xt+G.Lb,xs1=xb+G.L_naik_sill,xs2=xs1+G.b_sill,xc0=xs2+G.L_transisi,xc1=xc0+G.L_saluran;
+ P.push([xt,G.floor],[xb,G.floor],[xs1,G.sill],[xs2,G.sill],[xc0,G.dn],[xc1,G.dn],[xc1+6,G.dn-0.40],[xc1+12,G.river+0.50],[xc1+18,G.river]);
+ P.sort((a,b)=>a[0]-b[0]); M.PROF=P; M.PX=P.map(p=>p[0]); M.PZ=P.map(p=>p[1]);
+ M.x_toe=xt; M.x_kolam_akhir=xb; M.x_sal_akhir=xc1; M.x0=P[0][0]; M.x1=P[P.length-1][0]; M.L_domain=M.x1-M.x0;
+ M.W_sumbu=H.B_bersih+H.n_pilar*H.t_pilar+H.B_pembilas;
+ M.Be=h=>H.B_bersih-2*(H.n_pilar*H.Kp+H.Ka)*h;
+ M.debit=h=>{const Qm=M.C*M.Be(h)*Math.pow(Math.max(h,0),1.5),dz=H.side_crest-H.crest,Qs=h>dz?M.C*H.Bs*Math.pow(h-dz,1.5):0;return [Qm,Qs];};
+ M.tinggi=Q=>{let lo=0,hi=12;for(let i=0;i<80;i++){const h=(lo+hi)/2,s=M.debit(h);if(s[0]+s[1]<Q)lo=h;else hi=h;}return (lo+hi)/2;};
+ M.air_hilir=Qm=>{const q=Qm/G.bT,yc=Math.cbrt(q*q/g);let y=yc*1.001,x=0;const dx=0.05;
+  while(x<M.Lch){const A=G.bT*y,R=A/(G.bT+2*y),V=Qm/A,Sf=Math.pow(G.nM_dn*V,2)/Math.pow(R,4/3),Fr2=V*V/(g*y); y+=Fr2<0.999?Sf/(1-Fr2)*dx:0; x+=dx;}
+  return [y,yc];};
+ M.prototipe=Q=>{const h=M.tinggi(Q),[Qm,Qs]=M.debit(h),q=Qm/M.Be(h),E0=H.crest+h-G.floor;let y1=0.05;
+  for(let i=0;i<300;i++) y1=q/Math.sqrt(2*g*Math.max(E0-y1,1e-6));
+  const v1=q/y1,Fr1=v1/Math.sqrt(g*y1),y2=y1/2*(Math.sqrt(1+8*Fr1*Fr1)-1),[ych]=M.air_hilir(Qm),TW=ych+G.dn-G.floor;
+  return {Q,H:h,MAU:H.crest+h,Q_utama:Qm,Q_samping:Qs,q,y1,v1,Fr1,y2,TW,Lj:6.1*y2,Lj_Lb:6.1*y2/G.Lb,v_hilir:Qm/(G.bT*ych),status:TW>=y2?'tertahan':'tersapu'};};
+ const dz=H.side_crest-H.crest; M.Q_ambang=M.debit(dz).reduce((a,b)=>a+b);
+ if(H.Q_mode==='MAB'){M.H_d=H.MAB-H.crest;M.Q_rencana=M.debit(M.H_d).reduce((a,b)=>a+b);}else{M.Q_rencana=+H.Q_manual;M.H_d=M.tinggi(M.Q_rencana);}
+ M.Q_dari=v=>v==='rencana'?M.Q_rencana:v==='ambang'?M.Q_ambang:+v;
+ M.model=(Q,nL,nh)=>{const nu=1e-6,sig=0.073,rho=1000,p=M.prototipe(Q),y1=p.y1/nh,v1=p.v1/Math.sqrt(nh),d=G.d50/1000/nh,y1Qn=M.prototipe(L.Q_galat).y1/nh*1000;
+  return {Q_Ls:Q/(nL*Math.pow(nh,1.5))*1000,Hm_mm:p.H/nh*1000,y1_mm:y1*1000,y2_mm:p.y2/nh*1000,v1_ms:v1,Re1:v1*y1/nu,We:v1/Math.sqrt(sig/(rho*y1)),d50_mm:d*1000,
+   galat_pct:L.akurasi_mm/y1Qn*100,Lj_Lb_model:p.Lj/nh/(G.Lb/nL),W_sumbu_cm:M.W_sumbu/nL*100,W_domain_cm:G.W_domain/nL*100,L_domain_cm:M.L_domain/nL*100,
+   menit_per_jam:60*Math.sqrt(nh)/nL,pompa_perlu_Ls:M.Q_rencana/(nL*Math.pow(nh,1.5))*1000*L.faktor_pompa,e:nL/nh,n_model:G.n_beton/(Math.pow(nh,2/3)/Math.sqrt(nL))};};
+ const K=c.kriteria;
+ M.cek=m=>({[`H_m ≥ ${K.Hm_min} mm`]:m.Hm_mm>=K.Hm_min,[`Re₁ ≥ ${K.Re_min.toExponential(0).replace('+','')}`]:m.Re1>=K.Re_min,[`We ≥ ${K.We_min}`]:m.We>=K.We_min,
+  [`d50 ≥ ${K.d50_min} mm`]:m.d50_mm>=K.d50_min,[`galat ≤ ${K.galat_maks}%`]:m.galat_pct<=K.galat_maks,[`e ≤ ${K.e_maks}`]:m.e<=K.e_maks,
+  [`sumbu ≤ ${Math.round(L.W_bendung*100)} cm`]:m.W_sumbu_cm<=L.W_bendung*100,[`panjang ≤ ${Math.round(L.L_tersedia*100)} cm`]:m.L_domain_cm<=L.L_tersedia*100,
+  [`pompa ≤ ${L.pompa_Ls} L/s`]:m.pompa_perlu_Ls<=L.pompa_Ls});
+ M.ke_lab=(z,nh)=>L.crest_lab+(z-H.crest)/nh; M.ke_proto=(z,nh)=>(z-L.crest_lab)*nh+H.crest;
+ return M;
+}
+// ---------------- SWE 1D (HLL + rekonstruksi hidrostatik Audusse + MUSCL-minmod + RK2) ----------------
+function simulasi(M,q_in,nL,nh,n_man,eta_tw_p,progres){
+ nL=nL||1;nh=nh||1;const N_=M.cfg.numerik,dx=N_.dx_p/nL,eps=1e-6,cfl=N_.cfl,proto=(nL===1&&nh===1);
+ if(n_man==null) n_man=M.G.n_beton/(Math.pow(nh,2/3)/Math.sqrt(nL));
+ const xs=[];for(let x=M.x0/nL+dx/2;x<M.x1/nL;x+=dx) xs.push(x);
+ const N=xs.length,x=Float64Array.from(xs),zb=new Float64Array(N);
+ const dasar=xx=>{const zp=interp(xx*nL,M.PX,M.PZ);return proto?zp:M.ke_lab(zp,nh);};
+ for(let i=0;i<N;i++) zb[i]=dasar(x[i]);
+ const xc=M.G.x_mercu/nL,zc=dasar(xc);let h=new Float64Array(N),hu=new Float64Array(N);
+ for(let i=0;i<N;i++) h[i]=x[i]<xc?Math.max(zc-zb[i],0)+1e-3:1e-3;
+ if(eta_tw_p!=null){const etw=proto?eta_tw_p:M.ke_lab(eta_tw_p,nh);
+  for(let i=0;i<N;i++) if(x[i]>M.x_toe/nL&&x[i]<M.x_sal_akhir/nL) h[i]=Math.max(etw-zb[i],h[i]);}
+ const NG=N+4,hg=new Float64Array(NG),ug=new Float64Array(NG),zg=new Float64Array(NG),et=new Float64Array(NG);
+ const NC=N+2,hR=new Float64Array(NC),hL=new Float64Array(NC),uR=new Float64Array(NC),uL=new Float64Array(NC),zR=new Float64Array(NC),zL=new Float64Array(NC);
+ const F0=new Float64Array(N+1),Fl1=new Float64Array(N+1),Fr1=new Float64Array(N+1);
+ const dH=new Float64Array(N),dU=new Float64Array(N),dH2=new Float64Array(N),dU2=new Float64Array(N),h1=new Float64Array(N),hu1=new Float64Array(N);
+ const mm=(a,b)=>a*b>0?(a>0?Math.min(a,b):Math.max(a,b)):0;
+ for(let i=0;i<N;i++){zg[i+2]=zb[i];} zg[0]=zg[1]=zb[0]; zg[N+2]=zg[N+3]=zb[N-1];
+ function rhs(h,hu,oh,ou){
+  for(let i=0;i<N;i++){hg[i+2]=h[i];ug[i+2]=h[i]>eps?hu[i]/h[i]:0;}
+  hg[0]=hg[1]=h[0];const ui=q_in/Math.max(h[0],eps);ug[0]=ug[1]=ui;hg[N+2]=hg[N+3]=h[N-1];ug[N+2]=ug[N+3]=ug[N+1];
+  for(let i=0;i<NG;i++) et[i]=hg[i]+zg[i];
+  for(let j=1;j<=N+2;j++){const k=j-1,se=mm(et[j]-et[j-1],et[j+1]-et[j]),su=mm(ug[j]-ug[j-1],ug[j+1]-ug[j]),sh=mm(hg[j]-hg[j-1],hg[j+1]-hg[j]);
+   const a=Math.max(hg[j]+.5*sh,0),b=Math.max(hg[j]-.5*sh,0);hR[k]=a;hL[k]=b;uR[k]=ug[j]+.5*su;uL[k]=ug[j]-.5*su;zR[k]=et[j]+.5*se-a;zL[k]=et[j]-.5*se-b;}
+  for(let i=0;i<=N;i++){
+   const hl=hR[i],ul=uR[i],zl=zR[i],hr=hL[i+1],ur=uL[i+1],zr=zL[i+1],zs=Math.max(zl,zr),hls=Math.max(hl+zl-zs,0),hrs=Math.max(hr+zr-zs,0);
+   const cL=Math.sqrt(g*hls),cR=Math.sqrt(g*hrs),sL=Math.min(ul-cL,ur-cR),sR=Math.max(ul+cL,ur+cR);
+   const fl0=hls*ul,fl1=hls*ul*ul+.5*g*hls*hls,fr0=hrs*ur,fr1=hrs*ur*ur+.5*g*hrs*hrs;let f0,f1;
+   if(sL>=0){f0=fl0;f1=fl1;}else if(sR<=0){f0=fr0;f1=fr1;}else{const den=(sR-sL)===0?1e-12:(sR-sL);f0=(sR*fl0-sL*fr0+sL*sR*(hrs-hls))/den;f1=(sR*fl1-sL*fr1+sL*sR*(hrs*ur-hls*ul))/den;}
+   F0[i]=f0;Fl1[i]=f1+.5*g*(hl*hl-hls*hls);Fr1[i]=f1+.5*g*(hr*hr-hrs*hrs);}
+  for(let k=0;k<N;k++){const src=.5*g*(hL[k+1]+hR[k+1])*(zL[k+1]-zR[k+1])/dx;oh[k]=-(F0[k+1]-F0[k])/dx;ou[k]=-(Fl1[k+1]-Fr1[k])/dx+src;}
+ }
+ let t=0;const t_end=N_.t_end_p*Math.sqrt(nh)/nL;let step=0,lastP=0;
+ while(t<t_end){
+  let smax=1e-6;for(let i=0;i<N;i++){const u=h[i]>eps?hu[i]/h[i]:0,s=Math.abs(u)+Math.sqrt(g*h[i]);if(s>smax)smax=s;}
+  const dt=Math.min(cfl*dx/smax,t_end-t);
+  rhs(h,hu,dH,dU);for(let i=0;i<N;i++){h1[i]=Math.max(h[i]+dt*dH[i],0);hu1[i]=hu[i]+dt*dU[i];}
+  rhs(h1,hu1,dH2,dU2);
+  for(let i=0;i<N;i++){const hn=Math.max(.5*(h[i]+h1[i]+dt*dH2[i]),0);let qn=.5*(hu[i]+hu1[i]+dt*dU2[i]);
+   qn=hn>eps?qn/(1+dt*g*n_man*n_man*Math.abs(qn)/Math.pow(Math.max(hn,eps),7/3)):0;h[i]=hn;hu[i]=qn;}
+  t+=dt;step++;
+  if(progres&&(step&511)===0){const p=t/t_end;if(p-lastP>0.02){lastP=p;progres(p);}}
+ }
+ const u=new Float64Array(N),Fr=new Float64Array(N),eta=new Float64Array(N);
+ for(let i=0;i<N;i++){u[i]=h[i]>eps?hu[i]/h[i]:0;Fr[i]=h[i]>1e-4?Math.abs(u[i])/Math.sqrt(g*Math.max(h[i],eps)):0;eta[i]=h[i]+zb[i];}
+ return {x,zb,h,u,Fr,eta,q_out:hu[N-1]/q_in,nL,nh,n:n_man,steps:step};
+}
+function letak_loncatan(M,r){let xs=null;for(let i=0;i<r.x.length;i++){const X=r.x[i]*r.nL;if(X>M.x_toe&&X<M.x_sal_akhir+3){if(xs===null)xs=X;if(r.Fr[i]<1)return X;}}return null;}
+function eta_proto_di(M,r,xp){let k=0,b=1e99;for(let i=0;i<r.x.length;i++){const d=Math.abs(r.x[i]*r.nL-xp);if(d<b){b=d;k=i;}}const e=r.eta[k];return (r.nL===1&&r.nh===1)?e:M.ke_proto(e,r.nh);}
+function ringkas(M,r,maks,keProto){maks=maks||600;if(keProto===undefined)keProto=true;const n=r.x.length,s=Math.max(1,Math.floor(n/maks)),o={x:[],zb:[],eta:[],Fr:[],h:[]},cv=keProto&&!(r.nL===1&&r.nh===1);
+ for(let i=0;i<n;i+=s){o.x.push(+(r.x[i]*r.nL).toFixed(3));o.zb.push(+(cv?M.ke_proto(r.zb[i],r.nh):r.zb[i]).toFixed(4));o.eta.push(+(cv?M.ke_proto(r.eta[i],r.nh):r.eta[i]).toFixed(4));o.Fr.push(+r.Fr[i].toFixed(3));o.h.push(+(r.h[i]*(keProto?r.nh:1)).toFixed(4));}
+ return o;}
+// ---------------- analitis cepat (A + B + matriks) ----------------
+function analitis(cfg){
+ const M=Mesin(cfg),c=M.cfg,hs={meta:{versi_mesin:VERSI},config:c,peringatan:validasi(c),
+  ringkas:{Q_rencana:M.Q_rencana,H_d:M.H_d,Q_ambang:M.Q_ambang,C_gab:M.C,Be_d:M.Be(M.H_d),W_sumbu:M.W_sumbu,L_domain:M.L_domain,x_toe:M.x_toe,x_kolam_akhir:M.x_kolam_akhir,x_sal_akhir:M.x_sal_akhir,Lch:M.Lch},
+  profil_geom:{x:M.PX,z:M.PZ}};
+ hs.A=c.skenario.map(s=>Object.assign({skenario:s.nama},M.prototipe(M.Q_dari(s.Q))));
+ const Qmax=Math.max(600,1.6*M.Q_rencana),Qs=[];for(let i=0;i<120;i++)Qs.push(5+(Qmax-5)*i/119);const R=Qs.map(M.prototipe);
+ hs.lengkung={Q:Qs,MAU:R.map(r=>r.MAU),y2:R.map(r=>r.y2),TW:R.map(r=>r.TW),Lj_Lb:R.map(r=>r.Lj_Lb)};
+ const QBm=Math.max(500,1.4*M.Q_rencana),QB=[];for(let i=0;i<50;i++)QB.push(10+(QBm-10)*i/49);
+ hs.B=[];hs.kurva_B={Q:QB,skema:{}};
+ for(const s of c.skema){const m=M.model(M.Q_rencana,s.nL,s.nh);hs.B.push(Object.assign({skema:s.nama,nL:s.nL,nh:s.nh},m,{cek:M.cek(m)}));
+  const ms=QB.map(q=>M.model(q,s.nL,s.nh));hs.kurva_B.skema[s.nama]={Re1:ms.map(m=>m.Re1),Hm:ms.map(m=>m.Hm_mm)};}
+ const bob=c.matriks.bobot,ks=Object.keys(bob),tot=ks.reduce((a,k)=>a+(+bob[k]),0)||1;
+ hs.matriks=c.skema.map(s=>{const sc=c.matriks.skor[s.nama]||ks.map(()=>3),skor={};ks.forEach((k,i)=>skor[k]=+sc[i]);return {skema:s.nama,skor,total:ks.reduce((a,k,i)=>a+bob[k]*sc[i],0)/tot};}).sort((a,b)=>b.total-a.total);
+ return {hs,M};
+}
+// ---------------- jalankan seluruh modul ----------------
+function jalankan(cfg,lapor){
+ lapor=lapor||(()=>{});const t0=Date.now(),{hs,M}=analitis(cfg),c=M.cfg,N_=c.numerik,J=N_.jalankan;
+ const sk=c.skenario.map(s=>[s.nama,M.Q_dari(s.Q)]),skm={};c.skema.forEach(s=>skm[s.nama]=s);
+ const Qu=M.Q_dari(N_.Q_uji),pu=M.prototipe(Qu),etw=M.G.floor+pu.TW;
+ // daftar tugas untuk progres
+ const tugas=[];if(J.C)sk.forEach(()=>tugas.push(1));if(J.D)N_.skema_uji.filter(n=>skm[n]).forEach(()=>tugas.push(1));
+ if(J.E_kekasaran&&skm[N_.skema_kepekaan])tugas.push(...Array(1+N_.bahan.length).fill(1));if(J.E_startup)tugas.push(1);
+ const nT=Math.max(tugas.length+((J.D||J.E_startup)&&!(J.C&&sk.some(s=>Math.abs(s[1]-Qu)<1e-9))?1:0),1);let selesai=0;
+ const run=(label,...a)=>{lapor({label,p:selesai/nT});const r=simulasi(M,...a,p=>lapor({label,p:(selesai+p)/nT}));selesai++;return r;};
+ const mentah={};
+ if(J.C){hs.C=[];for(const [nm,Q] of sk){const p=M.prototipe(Q),r=run('C · '+nm,p.q,1,1,null,M.G.floor+p.TW);mentah[nm]=r;
+  hs.C.push({skenario:nm,Q,q:p.q,loncatan_x:letak_loncatan(M,r),Lj:p.Lj,q_out:r.q_out,mau_swe:eta_proto_di(M,r,M.G.x_mercu-11.5),mau_analitis:p.MAU,
+   kolam_swe:eta_proto_di(M,r,M.x_toe+0.75*M.G.Lb),kolam_analitis:M.G.floor+p.TW,profil:ringkas(M,r)});}}
+ let ref=null;
+ if(J.D||J.E_startup){const hit=sk.find(s=>Math.abs(s[1]-Qu)<1e-9);ref=hit&&mentah[hit[0]]?mentah[hit[0]]:run('Acuan prototipe',pu.q,1,1,null,etw);}
+ if(J.D){hs.D={Q:Qu,prototipe:{loncatan_x:letak_loncatan(M,ref),profil:ringkas(M,ref)},model:[]};
+  for(const nm of N_.skema_uji){if(!skm[nm])continue;const {nL,nh}=skm[nm],r=run('D · model '+nm,pu.q/Math.pow(nh,1.5),nL,nh,null,etw);
+   let s2=0;for(let i=0;i<r.x.length;i++){const e=M.ke_proto(r.eta[i],nh)-interp(r.x[i]*nL,ref.x,ref.eta);s2+=e*e;}
+   const rm=Math.sqrt(s2/r.x.length)*1000;
+   hs.D.model.push({skema:nm,nL,nh,n_model:r.n,rmse_mm:rm,loncatan_x:letak_loncatan(M,r),q_model_Ls_per_m:pu.q/Math.pow(nh,1.5)*1000,profil:ringkas(M,r),profil_lab:ringkas(M,r,600,false)});}}
+ if(J.E_kekasaran&&skm[N_.skema_kepekaan]){const s=skm[N_.skema_kepekaan],{nL,nh}=s,np=M.G.n_beton/(Math.pow(nh,2/3)/Math.sqrt(nL));
+  hs.E_kekasaran={skema:s.nama,baris:[]};
+  for(const b of [{nama:'sesuai Froude',n:np},...N_.bahan]){const r=run('E · '+b.nama,pu.q/Math.pow(nh,1.5),nL,nh,+b.n,etw);
+   hs.E_kekasaran.baris.push({bahan:b.nama,n_model:+b.n,n_setara_proto:b.n*Math.pow(nh,2/3)/Math.sqrt(nL),loncatan_x:letak_loncatan(M,r),muka_air_kolam:eta_proto_di(M,r,M.x_toe+0.75*M.G.Lb),profil:ringkas(M,r,300)});}}
+ if(J.E_startup){const r0=run('E · start-up hilir kosong',pu.q,1,1,null,null);
+  hs.E_startup={Q:Qu,terisi:{loncatan_x:letak_loncatan(M,ref),profil:ringkas(M,ref)},kosong:{loncatan_x:letak_loncatan(M,r0),profil:ringkas(M,r0)}};}
+ hs.meta.durasi_s=(Date.now()-t0)/1000;hs.meta.waktu=new Date().toLocaleString('id-ID');hs.meta.kernel='peramban (JavaScript)';
+ lapor({label:'Selesai',p:1});return hs;
+}
+return {DEF,lengkapi,validasi,Mesin,analitis,jalankan,simulasi,interp,VERSI};
+}
+
+
+</script>
+<script>
+{
+const K=KERNEL(),$=i=>document.getElementById(i),esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const fmt=(v,d=2)=>v==null||!isFinite(v)?'–':(+v).toLocaleString('id-ID',{minimumFractionDigits:d,maximumFractionDigits:d});
+const fe=v=>v==null?'–':(+v).toExponential(2).replace('.',',').replace('e+','×10^').replace('e-','×10^-');
+const LS='karangdoro-lab-v1',DI_CLAUDE=!!self.claude?.use;
+let S={cfg:K.lengkapi({}),hasil:null,hasilCfg:null,id:null,page:'ringkasan',lib:[],skPilih:null,cmp:[null,null],viewLab:false,skemaLab:null},riwayat=[],db=null,dl=null;
+const ls={get(k){try{return JSON.parse(localStorage.getItem(LS+k))}catch(e){return null}},set(k,v){try{localStorage.setItem(LS+k,JSON.stringify(v))}catch(e){}}};
+
+/* ---------- skema formulir ---------- */
+const FORM={
+ identitas:['Identitas desain','Nama dan catatan versi agar setiap perubahan desain dapat dilacak.',[['meta.proyek','Nama proyek','','text'],['meta.versi_desain','Versi desain','','text'],['meta.catatan','Catatan perubahan','','text']]],
+ mercu:['Mercu dan pelimpah','Elevasi mercu, lebar efektif, dan koefisien kontraksi (KP-02). Pelimpah samping dan bantaran digabung menjadi satu ambang setara.',[['hidraulik.crest','Elevasi mercu','m'],['hidraulik.up','Elevasi apron hulu','m'],['hidraulik.Cd','Koefisien debit C_d',''],['hidraulik.B_bersih','Lebar bersih pelimpah utama','m'],['hidraulik.n_pilar','Jumlah pilar','buah'],['hidraulik.t_pilar','Tebal pilar','m'],['hidraulik.Kp','Koefisien kontraksi pilar K_p',''],['hidraulik.Ka','Koefisien kontraksi pangkal K_a',''],['hidraulik.B_pembilas','Lebar pembilas','m'],['hidraulik.side_crest','Elevasi mercu pelimpah samping','m'],['hidraulik.Bs','Lebar pelimpah samping (setara)','m']]],
+ debit:['Debit rencana','Q rencana dapat dihitung balik dari MAB atau diisi manual bila data resmi tersedia.',[['hidraulik.Q_mode','Cara menentukan Q rencana','','sel',[['MAB','Hitung balik dari MAB'],['manual','Isi manual']]],['hidraulik.MAB','Muka air banjir (MAB)','m'],['hidraulik.Q_manual','Q rencana manual','m³/s']]],
+ ogee:['Mercu ogee dan peluncur','Posisi dan bentuk mercu (lengkung WES) serta panjang peluncur sampai kaki di lantai kolam. Jarak diukur dari tepi hulu lantai apron.',[['geometri.L_hulu','Panjang domain hulu dari titik nol','m'],['geometri.x_mercu','Jarak puncak mercu dari titik nol','m'],['geometri.Hd','Tinggi energi desain lengkung WES H_d','m'],['geometri.L_wes','Panjang lengkung WES hilir','m'],['geometri.L_peluncur','Jarak puncak mercu ke kaki peluncur','m']]],
+ kolam:['Kolam olak dan ambang akhir','Kolam olak tipe USBR IV: elevasi lantai, panjang, dan ambang akhir.',[['geometri.floor','Elevasi lantai kolam','m'],['geometri.Lb','Panjang kolam olak','m'],['geometri.sill','Elevasi puncak ambang akhir','m'],['geometri.L_naik_sill','Panjang muka ambang akhir','m'],['geometri.b_sill','Lebar puncak ambang akhir','m']]],
+ hilir:['Saluran hilir dan sungai','Saluran hilir menentukan muka air hilir (kurva balik dari kedalaman kritis di terjunan).',[['geometri.L_transisi','Panjang transisi ambang ke saluran','m'],['geometri.dn','Elevasi dasar saluran hilir','m'],['geometri.L_saluran','Panjang saluran datar','m'],['geometri.river','Elevasi dasar sungai','m'],['geometri.bT','Lebar saluran hilir','m'],['geometri.nM_dn','Manning saluran hilir',''],['geometri.n_beton','Manning beton prototipe',''],['geometri.d50','d50 dasar hilir','mm'],['geometri.W_domain','Lebar domain model','m']]],
+ lab:['Laboratorium','Batas fisik denah Lab Hidroteknik ITS dan kemampuan pompa.',[['lab.W_bendung','Lebar seksi bendung','m'],['lab.W_saluran','Lebar saluran lab','m'],['lab.L_tersedia','Panjang tersedia','m'],['lab.crest_lab','Elevasi mercu di lab','m'],['lab.dinding','Elevasi puncak dinding lab','m'],['lab.pompa_Ls','Kapasitas pompa','L/s'],['lab.faktor_pompa','Faktor cadangan pompa',''],['lab.akurasi_mm','Ketelitian alat ukur muka air','mm'],['lab.Q_galat','Q acuan galat ukur','m³/s']]],
+ kriteria:['Kriteria efek skala','Ambang batas menurut Heller (2011) dan batas lab.',[['kriteria.Hm_min','H_m minimum','mm'],['kriteria.Re_min','Re₁ minimum',''],['kriteria.We_min','Weber minimum',''],['kriteria.d50_min','d50 model minimum','mm'],['kriteria.galat_maks','Galat ukur maksimum','%'],['kriteria.e_maks','Distorsi maksimum e','']]],
+ numerik:['Pengaturan numerik','Solver persamaan air dangkal 1D. Mode cepat di bilah atas memakai dx 0,5 m dan durasi 300 s.',[['numerik.dx_p','Ukuran sel dx (prototipe)','m'],['numerik.cfl','Bilangan CFL',''],['numerik.t_end_p','Durasi simulasi (prototipe)','s']]]
+};
+const TREE=[['Desain',[['pustaka','Pustaka desain'],['banding','Bandingkan desain']]],
+ ['Masukan',[['identitas','Identitas'],['mercu','Mercu dan pelimpah'],['debit','Debit rencana'],['ogee','Ogee dan peluncur'],['kolam','Kolam olak'],['hilir','Saluran hilir'],['skenario','Skenario debit'],['lab','Laboratorium'],['skema','Skema skala'],['kriteria','Kriteria dan matriks'],['numerik','Numerik']]],
+ ['Hasil',[['ringkasan','Ringkasan'],['hA','A · Hidraulika prototipe'],['hB','B · Skala dan kriteria'],['hC','C · Profil muka air'],['hD','D · Kesebangunan'],['hE','E · Kepekaan dan start-up'],['data','Data dan unduhan']]]];
+const get=(o,p)=>p.split('.').reduce((a,k)=>a?.[k],o);
+const set=(o,p,v)=>{const ks=p.split('.');let a=o;ks.slice(0,-1).forEach(k=>a=a[k]);a[ks.at(-1)]=v;};
+const DEF=K.lengkapi({});
+
+/* ---------- grafik SVG ---------- */
+const RO=new ResizeObserver(es=>es.forEach(e=>e.target.__o&&e.target.__o()));
+function plot(id,o){const el=$(id);if(!el)return;const draw=()=>{const W=el.clientWidth||600,H=el.clientHeight||320,m={l:58,r:14,t:12,b:40},w=W-m.l-m.r,h=H-m.t-m.b;
+ let xs=[],ys=[];o.s.forEach(s=>{xs.push(...s.x.filter(isFinite));ys.push(...s.y.filter(v=>v!=null&&isFinite(v)));if(s.y0)ys.push(...s.y0)});
+ const lg=o.ylog;(o.hl||[]).forEach(b=>ys.push(b[0]));if(lg)ys=ys.filter(v=>v>0).map(Math.log10);let [x0,x1]=o.xr||[Math.min(...xs),Math.max(...xs)],[y0,y1]=o.yr||[Math.min(...ys),Math.max(...ys)];if(o.yr==null){const p=(y1-y0)*.06||1;y0-=p;y1+=p;}
+ const X=v=>m.l+(v-x0)/(x1-x0||1)*w,Y=v=>m.t+h-((lg?Math.log10(Math.max(v,1e-9)):v)-y0)/(y1-y0||1)*h;
+ const tick=(a,b,n)=>{const st=Math.pow(10,Math.floor(Math.log10((b-a)/n||1))),c=[1,2,5,10].map(k=>k*st).find(k=>(b-a)/k<=n)||st*10,r=[];for(let v=Math.ceil(a/c)*c;v<=b+1e-9;v+=c)r.push(+v.toFixed(10));return r;};
+ let g=`<g class="ax">`;tick(x0,x1,Math.max(3,w/90)).forEach(v=>g+=`<line x1="${X(v)}" x2="${X(v)}" y1="${m.t}" y2="${m.t+h}" stroke="var(--line)" stroke-width=".6"/><text x="${X(v)}" y="${H-22}" text-anchor="middle">${fmt(v,Math.abs(v)<10&&v%1?1:0)}</text>`);
+ (lg?Array.from({length:Math.floor(y1)-Math.ceil(y0)+1},(_,i)=>Math.ceil(y0)+i):tick(y0,y1,Math.max(3,h/50))).forEach(v=>{const yy=lg?m.t+h-(v-y0)/(y1-y0)*h:Y(v);g+=`<line x1="${m.l}" x2="${m.l+w}" y1="${yy}" y2="${yy}" stroke="var(--line)" stroke-width=".6"/><text x="${m.l-6}" y="${yy+4}" text-anchor="end">${lg?'10^'+v:fmt(v,Math.abs(y1-y0)<5?1:0)}</text>`});
+ g+=`<text x="${m.l+w/2}" y="${H-4}" text-anchor="middle">${esc(o.xl||'')}</text><text transform="translate(13 ${m.t+h/2}) rotate(-90)" text-anchor="middle">${esc(o.yl||'')}</text></g>`;
+ (o.band||[]).forEach(b=>g+=`<rect x="${X(b[0])}" y="${m.t}" width="${Math.max(0,X(b[1])-X(b[0]))}" height="${h}" fill="${b[2]}" opacity="${b[3]??.25}"/>${b[4]?`<text x="${X(b[0])+4}" y="${m.t+14}" font-size="12">${esc(b[4])}</text>`:''}`);
+ (o.hl||[]).forEach(b=>g+=`<line x1="${m.l}" x2="${m.l+w}" y1="${Y(b[0])}" y2="${Y(b[0])}" stroke="${b[1]}" stroke-dasharray="5 4"/>${b[2]?`<text x="${m.l+w-4}" y="${Y(b[0])-4}" text-anchor="end" font-size="12" fill="${b[1]}">${esc(b[2])}</text>`:''}`);
+ (o.vl||[]).forEach(b=>g+=`<line y1="${m.t}" y2="${m.t+h}" x1="${X(b[0])}" x2="${X(b[0])}" stroke="${b[1]}" stroke-dasharray="5 4"/>`);
+ g+=`<clipPath id="cp-${id}"><rect x="${m.l}" y="${m.t}" width="${w}" height="${h}"/></clipPath><g clip-path="url(#cp-${id})">`;
+ o.s.forEach(s=>{const pts=[];s.x.forEach((x,i)=>{if(s.y[i]!=null&&isFinite(s.y[i]))pts.push(`${X(x).toFixed(1)},${Y(s.y[i]).toFixed(1)}`)});
+  if(s.fill){g+=`<polygon points="${X(s.x[0])},${m.t+h} ${pts.join(' ')} ${X(s.x.at(-1))},${m.t+h}" fill="${s.c}" stroke="none" opacity="${s.op??1}"/>`;}
+  else if(s.area){const lo=s.x.map((x,i)=>`${X(x).toFixed(1)},${Y(s.y0[i]).toFixed(1)}`).reverse();g+=`<polygon points="${pts.join(' ')} ${lo.join(' ')}" fill="${s.c}" opacity="${s.op??.3}"/>`;}
+  else if(s.dot){s.x.forEach((x,i)=>{if(s.y[i]!=null)g+=`<circle cx="${X(x)}" cy="${Y(s.y[i])}" r="1.8" fill="${s.c}"/>`});}
+  else g+=`<polyline points="${pts.join(' ')}" fill="none" stroke="${s.c}" stroke-width="${s.w||2}" ${s.d?`stroke-dasharray="${s.d}"`:''}/>`;});
+ g+='</g>';(o.lab||[]).forEach(t=>g+=`<text x="${X(t[0])}" y="${Y(t[1])}" font-size="12" text-anchor="${t[3]||'start'}" class="halo" fill="${t[4]||'var(--ink)'}">${esc(t[2])}</text>`);
+ el.innerHTML=`<svg role="img" aria-label="${esc(o.title||'grafik')}">${g}</svg>`;};
+ el.__o=draw;draw();RO.observe(el);}
+const leg=a=>`<div class="leg">${a.map(([c,t,d])=>`<span><i style="background:${c};${d?'height:0;border-top:3px dashed '+c+';background:none':''}"></i>${esc(t)}</span>`).join('')}</div>`;
+
+/* ---------- penyimpanan desain (db bila tersedia, lainnya lokal) ---------- */
+async function muatPustaka(){
+ let rows=ls.get('lib')||[];
+ if(db){try{const q=await db.collection('desain').get();rows=q.docs.map(d=>Object.assign({id:d.id},d.data()));}catch(e){}}
+ S.lib=rows.sort((a,b)=>(b.waktu||'').localeCompare(a.waktu||''));if(S.page==='pustaka'||S.page==='banding')render();
+}
+function ringkasHasil(h){if(!h)return null;const A=h.A.find(r=>r.skenario.toLowerCase().includes('rencana'))||h.A.at(-1),C=h.C?.find(r=>r.skenario===A.skenario);
+ return {Q_rencana:h.ringkas.Q_rencana,H_d:h.ringkas.H_d,Fr1:A.Fr1,y2:A.y2,TW:A.TW,Lj:A.Lj,status:A.status,terbaik:h.matriks[0].skema,skor:h.matriks[0].total,loncatan_x:C?.loncatan_x??null,
+  pompa:Object.fromEntries(h.B.map(b=>[b.skema,b.pompa_perlu_Ls])),lolos:Object.fromEntries(h.B.map(b=>[b.skema,Object.values(b.cek).filter(Boolean).length+'/'+Object.values(b.cek).length]))};}
+async function simpan(id,versi,catatan){
+ S.cfg.meta.versi_desain=versi;S.cfg.meta.catatan=catatan;const waktu=new Date().toISOString();
+ const hasilSah=S.hasil&&JSON.stringify(S.hasilCfg)===JSON.stringify(S.cfg);
+ const doc={versi,catatan,proyek:S.cfg.meta.proyek,waktu,cfg:S.cfg,ringkas:ringkasHasil(hasilSah?S.hasil:K.analitis(S.cfg).hs),simulasi:!!hasilSah};
+ id=id||('d'+Date.now().toString(36));
+ if(db){try{await db.doc('desain/'+id).set(doc);}catch(e){info('Gagal menyimpan ke server, disimpan di peramban ini saja.','err');lokal(id,doc);}}else lokal(id,doc);
+ S.id=id;ls.set('cur',{cfg:S.cfg,id});info(`Desain <b>${esc(versi)}</b> tersimpan${db?'':' di peramban ini'}.`,'ok');await muatPustaka();render();
+}
+function lokal(id,doc){const r=(ls.get('lib')||[]).filter(x=>x.id!==id);r.push(Object.assign({id},doc));ls.set('lib',r);}
+async function hapus(id){if(db){try{await db.doc('desain/'+id).delete();}catch(e){}}ls.set('lib',(ls.get('lib')||[]).filter(x=>x.id!==id));if(S.id===id)S.id=null;await muatPustaka();}
+
+/* ---------- status, riwayat, perubahan ---------- */
+function info(h,k){const e=$('ins');e.className=k||'';$('ins-t').innerHTML=h;}
+let tSnap=null;
+function ubah(){ls.set('cur',{cfg:S.cfg,id:S.id});clearTimeout(tSnap);tSnap=setTimeout(()=>{riwayat.push(S.last);S.last=JSON.stringify(S.cfg);if(riwayat.length>60)riwayat.shift();$('b-undo').disabled=!riwayat.length;},500);
+ pratinjau();tandaiBasi();}
+function tandaiBasi(){const basi=S.hasil&&JSON.stringify(S.hasilCfg)!==JSON.stringify(S.cfg);document.querySelectorAll('[data-hasil]').forEach(e=>e.classList.toggle('stale',!!basi));
+ const n=$('basi');if(n)n.hidden=!basi;}
+function hitung(){const {hs,M}=K.analitis(S.cfg);S.an=hs;S.M=M;}
+function pratinjau(){hitung();if($('prev')){gambarPotongan();tilesPrev(S.an);}}
+
+/* ---------- potongan memanjang hidup ---------- */
+function gambarPotongan(){const el=$('pot');if(!el)return;const hs=S.an,M=S.M,c=S.cfg;
+ const skn=hs.A.find(r=>r.skenario===S.skPilih)||hs.A.find(r=>r.skenario.toLowerCase().includes('rencana'))||hs.A.at(-1);
+ const sk=c.skema.find(s=>s.nama===S.skemaLab)||c.skema[0],lab=S.viewLab&&sk;
+ const tx=x=>lab?x/sk.nL*100:x,tz=z=>lab?M.ke_lab(z,sk.nh)*100:z;
+ const X=hs.profil_geom.x,Z=hs.profil_geom.z,zmin=Math.min(...Z)-2;
+ const xc=c.geometri.x_mercu,xt=hs.ringkas.x_toe,p=skn;
+ // sketsa muka air analitis
+ const wx=[X[0],xc-1.2,xc,xc+c.geometri.L_wes,xt,xt+.01],wz=[p.MAU,p.MAU-.05,c.hidraulik.crest+2/3*p.H,K.interp(xc+c.geometri.L_wes,X,Z)+p.H*.45,c.geometri.floor+p.y1,c.geometri.floor+p.y1];
+ const jx=xt,tw=c.geometri.floor+p.TW,wx2=[jx+0.6,hs.ringkas.x_sal_akhir],wz2=[tw,tw];
+ const s=[{x:X.map(tx),y:Z.map(tz),fill:1,c:'var(--beton)'},{x:wx.map(tx),y:wz.map(tz),c:'var(--air)',w:2.4},{x:[jx,jx+.6].map(tx),y:[c.geometri.floor+p.y1,tw].map(tz),c:'var(--air)',w:2.4},{x:wx2.map(tx),y:wz2.map(tz),c:'var(--air)',w:2.4}];
+ const band=[[tx(jx),tx(jx+p.Lj),'var(--jg)',.22,'panjang loncatan'],[tx(xt),tx(hs.ringkas.x_kolam_akhir),'var(--air)',.08,'']];
+ const hl=lab?[[c.lab.dinding*100,'var(--kr)','puncak dinding lab']]:[[c.hidraulik.MAB,'var(--air)','MAB']];
+ const vl=lab?[[X[0]/sk.nL*100+c.lab.L_tersedia*100,'var(--kr)']]:[];
+ plot('pot',{s,band,hl,vl,yr:[tz(zmin),tz(Math.max(c.hidraulik.MAB,p.MAU)+1.5)],xr:lab?[tx(X[0]),Math.max(tx(X.at(-1)),X[0]/sk.nL*100+c.lab.L_tersedia*100)+10]:null,
+  xl:lab?`Jarak model (cm), skema ${sk.nama}`:'Jarak (m)',yl:lab?'Elevasi lab (cm)':'Elevasi (m)',title:'Potongan memanjang',
+  lab:[[tx(xc),tz(c.hidraulik.crest)+(lab?3:.6),'mercu','middle'],[tx(hs.ringkas.x_kolam_akhir),tz(c.geometri.floor)-(lab?4:.6),'kolam olak','end'],[tx(hs.ringkas.x_sal_akhir),tz(c.geometri.dn)+(lab?3:.5),'saluran hilir','end']].concat(lab?[[X[0]/sk.nL*100+c.lab.L_tersedia*100,tz(zmin)+3,'batas panjang lab','end','var(--kr)']]:[])});
+ const st=$('pot-st');if(st)st.innerHTML=`${esc(p.skenario)}: Q = <b>${fmt(p.Q,1)} m³/s</b>, MAU +${fmt(p.MAU)}, y₁ ${fmt(p.y1,3)} m, Fr₁ ${fmt(p.Fr1)}, y₂ ${fmt(p.y2)} m, air hilir ${fmt(p.TW)} m → <span class="chip ${p.status==='tertahan'?'ok':'kr'}">loncatan ${p.status}</span>`;
+}
+function tilesPrev(hs){const el=$('prev-t');if(!el)return;const A=hs.A.find(r=>r.skenario.toLowerCase().includes('rencana'))||hs.A.at(-1),b=hs.matriks[0],B=hs.B.find(r=>r.skema===b.skema);
+ el.innerHTML=[['Q rencana',fmt(hs.ringkas.Q_rencana,1)+' m³/s',`H_d ${fmt(hs.ringkas.H_d)} m`],['Fr₁ pada Q rencana',fmt(A.Fr1),A.Fr1>=4.5?'di atas rentang USBR IV':A.Fr1>=2.5?'rentang USBR IV':'di bawah 2,5'],
+  ['y₂ terhadap air hilir',`${fmt(A.y2)} / ${fmt(A.TW)} m`,`<span class="${A.status==='tertahan'?'ok':'kr'}">loncatan ${A.status}</span>`],['L_j / L_kolam',fmt(A.Lj_Lb),A.Lj_Lb>1?'<span class="wa">loncatan melebihi kolam</span>':'<span class="ok">di dalam kolam</span>'],
+  ['Skema skor tertinggi',esc(b.skema),`skor ${fmt(b.total)} · pompa ${fmt(B.pompa_perlu_Ls,0)} L/s`]].map(t=>`<div class="tile"><span>${t[0]}</span><b>${t[1]}</b><small>${t[2]}</small></div>`).join('')+
+  (hs.peringatan.length?`<div class="tile" style="grid-column:1/-1"><span>Pemeriksaan konsistensi</span><small class="kr">${hs.peringatan.map(esc).join('<br>')}</small></div>`:'');}
+const skDef=()=>{const r=S.cfg.skenario.find(s=>s.nama===S.skPilih)||S.cfg.skenario.find(s=>s.Q==='rencana')||S.cfg.skenario.at(-1);S.skPilih=r.nama;return r.nama;};
+const prevHTML=()=>{const sp=skDef();return `<div class="card" id="prev"><div class="row" style="justify-content:space-between"><h3>Pratinjau analitis</h3><div class="row"><label class="sm">Skenario <select id="pv-sk">${S.cfg.skenario.map(s=>`<option ${s.nama===sp?'selected':''}>${esc(s.nama)}</option>`).join('')}</select></label><button id="pv-lab" aria-pressed="${S.viewLab}">${S.viewLab?'Tampilkan prototipe':'Tampilkan skala lab'}</button>${S.viewLab?`<select id="pv-sm" aria-label="Skema lab">${S.cfg.skema.map(s=>`<option ${s.nama===S.skemaLab?'selected':''}>${esc(s.nama)}</option>`).join('')}</select>`:''}</div></div>
+ <div class="fig" id="pot" style="height:300px;margin-top:8px"></div><p class="sm" id="pot-st" style="margin-top:6px"></p><div class="tiles" id="prev-t" style="margin-top:12px"></div><p class="sm mut" style="margin-top:8px">Garis muka air adalah sketsa hitungan analitis; profil numerik ada di Hasil setelah Jalankan.</p></div>`;};
+
+/* ---------- halaman masukan ---------- */
+function halForm(k){const [jd,ds,fl]=FORM[k];
+ return `<div><h1>${jd}</h1><p class="mut">${ds}</p></div>${prevHTML()}<div class="card"><div class="f">${fl.map(([p,l,u,t,op])=>{const v=get(S.cfg,p),id='f-'+p.replace('.','-'),beda=JSON.stringify(v)!==JSON.stringify(get(DEF,p));
+ if(t==='sel')return `<label>${l}<select id="${id}" data-p="${p}">${op.map(o=>`<option value="${o[0]}" ${o[0]===v?'selected':''}>${o[1]}</option>`).join('')}</select></label>`;
+ return `<label>${l}<div class="u"><input id="${id}" data-p="${p}" ${t==='text'?'type="text"':'type="number" step="any" inputmode="decimal"'} value="${esc(v)}" class="${beda?'ubah':''}"><em>${u}</em></div>${beda?`<span>bawaan: ${esc(get(DEF,p))}</span>`:''}</label>`;}).join('')}</div></div>`+(k==='kriteria'?matriksHTML():'')+(k==='numerik'?numerikExtra():'');}
+function tabelList(key,cols,judul,ket,tambah){const L=S.cfg[key];
+ return `<div class="card"><div class="row" style="justify-content:space-between"><h3>${judul}</h3><button data-add="${key}">${tambah}</button></div><p class="sm mut" style="margin-block:4px 10px">${ket}</p><div class="scroll"><table class="tbl"><thead><tr>${cols.map(c=>`<th>${c[1]}</th>`).join('')}<th></th></tr></thead><tbody>${L.map((r,i)=>`<tr>${cols.map(([k,_,t,op])=>{const id=`l-${key}-${i}-${k}`;
+  if(t==='q'){const j=typeof r.Q==='string'?r.Q:'angka';return `<td><div class="row" style="flex-wrap:nowrap;gap:6px"><select id="${id}-j" data-l="${key}" data-i="${i}" data-k="Qj" style="width:130px">${[['angka','angka'],['rencana','Q rencana'],['ambang','Q ambang']].map(o=>`<option value="${o[0]}" ${o[0]===j?'selected':''}>${o[1]}</option>`).join('')}</select><input id="${id}" data-l="${key}" data-i="${i}" data-k="Q" type="number" step="any" value="${j==='angka'?r.Q:''}" ${j==='angka'?'':'disabled placeholder="otomatis"'} style="width:110px"></div></td>`;}
+  return `<td><input id="${id}" data-l="${key}" data-i="${i}" data-k="${k}" ${t==='n'?'type="number" step="any"':''} value="${esc(r[k])}" style="${t==='n'?'width:110px':'min-width:170px'}"></td>`;}).join('')}<td><button class="x" data-del="${key}" data-i="${i}" aria-label="Hapus baris">Hapus</button></td></tr>`).join('')}</tbody></table></div></div>`;}
+function matriksHTML(){const m=S.cfg.matriks,ks=Object.keys(m.bobot),hs=S.an||K.analitis(S.cfg).hs,mx=Math.max(...hs.matriks.map(r=>r.total));
+ return `<div class="card"><h3>Matriks keputusan berbobot</h3><p class="sm mut" style="margin-block:4px 10px">Bobot dinormalkan otomatis; skor 1 (buruk) sampai 5 (baik). Jumlah bobot sekarang ${fmt(ks.reduce((a,k)=>a+(+m.bobot[k]),0))}.</p><div class="scroll"><table class="tbl"><thead><tr><th>Skema</th>${ks.map(k=>`<th>${esc(k)}<br><input id="w-${k}" data-w="${esc(k)}" type="number" step="0.05" value="${m.bobot[k]}" style="width:84px"></th>`).join('')}</tr></thead><tbody>
+ ${S.cfg.skema.map((s,i)=>`<tr><td><b>${esc(s.nama)}</b></td>${ks.map((k,j)=>`<td><input id="s-${i}-${j}" data-sk="${esc(s.nama)}" data-j="${j}" type="number" min="1" max="5" step="1" value="${(m.skor[s.nama]||ks.map(()=>3))[j]}" style="width:84px"></td>`).join('')}</tr>`).join('')}</tbody></table></div>
+ <div style="margin-top:14px" id="mx-bar">${hs.matriks.map(r=>`<div class="bb"><span>${esc(r.skema)}</span><div><i style="width:${r.total/5*100}%;${r.total===mx?'background:var(--jg)':''}"></i></div><b>${fmt(r.total)}</b></div>`).join('')}</div></div>`;}
+function numerikExtra(){const n=S.cfg.numerik,nm=S.cfg.skema.map(s=>s.nama),J=n.jalankan;const j=typeof n.Q_uji==='string'?n.Q_uji:'angka';
+ return `<div class="card"><h3>Modul yang dijalankan</h3><div class="row" style="margin-block:8px">${[['C','C · profil semua skenario'],['D','D · kesebangunan'],['E_kekasaran','E · kekasaran bahan'],['E_startup','E · start-up']].map(([k,t])=>`<label class="row" style="gap:6px;min-height:44px"><input type="checkbox" id="j-${k}" data-jl="${k}" ${J[k]?'checked':''} style="width:20px;height:20px">${t}</label>`).join('')}</div>
+ <div class="f"><label>Debit uji D dan E<div class="row" style="flex-wrap:nowrap;gap:6px"><select id="n-qj" data-nq="j">${[['rencana','Q rencana'],['ambang','Q ambang'],['angka','angka']].map(o=>`<option value="${o[0]}" ${o[0]===j?'selected':''}>${o[1]}</option>`).join('')}</select><input id="n-qv" data-nq="v" type="number" step="any" value="${j==='angka'?n.Q_uji:''}" ${j==='angka'?'':'disabled'}></div></label>
+ <label>Skema uji kepekaan bahan<select id="n-kp" data-nk="1">${nm.map(s=>`<option ${s===n.skema_kepekaan?'selected':''}>${esc(s)}</option>`).join('')}</select></label></div>
+ <h3 style="margin-top:16px">Skema yang diuji kesebangunannya</h3><div class="row" style="margin-top:6px">${nm.map((s,i)=>`<label class="row" style="gap:6px;min-height:44px"><input type="checkbox" id="u-${i}" data-su="${esc(s)}" ${n.skema_uji.includes(s)?'checked':''} style="width:20px;height:20px">${esc(s)}</label>`).join('')}</div></div>`+
+ `<div class="card"><div class="row" style="justify-content:space-between"><h3>Bahan model (uji kekasaran)</h3><button data-add="bahan">Tambah bahan</button></div><div class="scroll"><table class="tbl"><thead><tr><th>Bahan</th><th>n Manning model</th><th></th></tr></thead><tbody>${n.bahan.map((b,i)=>`<tr><td><input id="b-${i}-nama" data-b="${i}" data-k="nama" value="${esc(b.nama)}"></td><td><input id="b-${i}-n" data-b="${i}" data-k="n" type="number" step="0.001" value="${b.n}" style="width:110px"></td><td><button class="x" data-del="bahan" data-i="${i}">Hapus</button></td></tr>`).join('')}</tbody></table></div></div>`;}
+function halSkenario(){return `<div><h1>Skenario debit</h1><p class="mut">Setiap skenario dihitung secara analitis dan disimulasikan pada modul C. "Q rencana" dan "Q ambang" mengikuti parameter mercu secara otomatis.</p></div>${prevHTML()}`+
+ tabelList('skenario',[['nama','Nama skenario','t'],['Q','Debit prototipe (m³/s)','q']],'Daftar skenario','Ubah, tambah, atau hapus baris.','Tambah skenario');}
+function halSkema(){const hs=S.an||K.analitis(S.cfg).hs;return `<div><h1>Skema skala</h1><p class="mut">n_L = skala horizontal, n_h = skala vertikal. Bila n_L = n_h model tanpa distorsi; bila berbeda, model terdistorsi dengan e = n_L / n_h.</p></div>`+
+ tabelList('skema',[['nama','Nama skema','t'],['nL','n_L horizontal','n'],['nh','n_h vertikal','n']],'Daftar skema','Nama skema dipakai di matriks keputusan dan modul D/E.','Tambah skema')+
+ `<div class="card"><h3>Pemeriksaan cepat pada Q rencana</h3><div class="scroll" style="margin-top:8px"><table class="num"><thead><tr><th>Skema</th><th>e</th><th>Q model (L/s)</th><th>H_m (mm)</th><th>Re₁</th><th>Panjang (cm)</th><th>Pompa perlu (L/s)</th><th>Kriteria lolos</th></tr></thead><tbody>${hs.B.map(b=>{const v=Object.values(b.cek),n=v.filter(Boolean).length;return `<tr><td>${esc(b.skema)}</td><td>${fmt(b.e)}</td><td>${fmt(b.Q_Ls,1)}</td><td>${fmt(b.Hm_mm,1)}</td><td>${fe(b.Re1)}</td><td>${fmt(b.L_domain_cm,0)}</td><td class="${b.pompa_perlu_Ls<=S.cfg.lab.pompa_Ls?'ok':'kr'}">${fmt(b.pompa_perlu_Ls,0)}</td><td>${n}/${v.length}</td></tr>`}).join('')}</tbody></table></div></div>`+prevHTML();}
+
+/* ---------- pustaka dan perbandingan ---------- */
+function halPustaka(){return `<div><h1>Pustaka desain</h1><p class="mut">Setiap perubahan desain bendung disimpan sebagai versi. ${db?'Tersimpan di server artefak, sehingga terbuka dari perangkat lain.':'Tersimpan di peramban ini saja (LocalStorage). Untuk memindahkan ke perangkat atau peramban lain, pakai Ekspor pustaka lalu Impor pustaka di tempat tujuan.'} Klik <b>Buka</b> pada kartu untuk memuat parameternya.</p></div>
+ <div class="row"><button id="p-new">Desain baru dari bawaan</button><button id="p-save" style="background:var(--head);color:#fff;border-color:var(--head)">Simpan desain yang sedang dibuka</button><button id="p-exp" ${S.lib.length?'':'disabled'}>Ekspor pustaka (.json)</button><button id="p-imp">Impor pustaka</button></div><p class="sm mut" id="dl-m"></p>
+ <div class="lib">${S.lib.length?S.lib.map(d=>{const r=d.ringkas||{};return `<div class="card ${d.id===S.id?'on':''}"><div class="row" style="justify-content:space-between"><h3>${esc(d.versi)}</h3>${d.simulasi?'<span class="chip ok">tersimulasi</span>':'<span class="chip">analitis</span>'}</div><p class="sm mut">${esc(d.catatan||'tanpa catatan')}<br>${esc(new Date(d.waktu).toLocaleString('id-ID'))}</p>
+ <p class="sm">Q rencana <b>${fmt(r.Q_rencana,1)}</b> m³/s · Fr₁ ${fmt(r.Fr1)} · loncatan <b class="${r.status==='tertahan'?'ok':'kr'}">${esc(r.status)}</b><br>Skema terbaik ${esc(r.terbaik)} (${fmt(r.skor)})${r.loncatan_x!=null?` · loncatan x = ${fmt(r.loncatan_x)} m`:''}</p>
+ <div class="row"><button data-buka="${esc(d.id)}">Buka</button><button data-hapus="${esc(d.id)}" style="color:var(--kr)">Hapus</button></div></div>`}).join(''):'<p class="mut">Belum ada desain tersimpan. Tekan Simpan untuk menyimpan desain yang sedang dibuka.</p>'}</div>`;}
+function flat(o,p='',r={}){for(const k in o){const v=o[k],q=p?p+'.'+k:k;if(isObj(v))flat(v,q,r);else r[q]=JSON.stringify(v);}return r;}
+const isObj=v=>v&&typeof v==='object'&&!Array.isArray(v);
+function halBanding(){const L=S.lib,cur={id:'__cur',versi:'(sedang dibuka) '+S.cfg.meta.versi_desain,cfg:S.cfg,ringkas:ringkasHasil(S.hasil&&JSON.stringify(S.hasilCfg)===JSON.stringify(S.cfg)?S.hasil:K.analitis(S.cfg).hs)};
+ const all=[cur,...L],a=all.find(d=>d.id===S.cmp[0])||all[0],b=all.find(d=>d.id===S.cmp[1])||all[1]||all[0];
+ const opt=(sel,id)=>`<select id="${id}">${all.map(d=>`<option value="${esc(d.id)}" ${d.id===sel.id?'selected':''}>${esc(d.versi)}</option>`).join('')}</select>`;
+ const fa=flat(a.cfg),fb=flat(b.cfg),beda=[...new Set([...Object.keys(fa),...Object.keys(fb)])].filter(k=>fa[k]!==fb[k]&&!k.startsWith('meta'));
+ const ra=a.ringkas||{},rb=b.ringkas||{},baris=[['Q rencana (m³/s)','Q_rencana',1],['H_d (m)','H_d',2],['Fr₁','Fr1',2],['y₂ (m)','y2',2],['Air hilir (m)','TW',2],['L_j (m)','Lj',1],['Status loncatan','status'],['Letak loncatan SWE (m)','loncatan_x',2],['Skema terbaik','terbaik'],['Skor','skor',2]];
+ return `<div><h1>Bandingkan desain</h1><p class="mut">Pilih dua versi untuk melihat parameter yang berubah dan dampaknya pada hasil.</p></div><div class="card row"><label>Desain A ${opt(a,'cmpA')}</label><label>Desain B ${opt(b,'cmpB')}</label></div>
+ <div class="two"><div class="card"><h3>Dampak pada hasil</h3><div class="scroll"><table class="num" style="margin-top:8px"><thead><tr><th>Besaran</th><th>A</th><th>B</th></tr></thead><tbody>${baris.map(([t,k,d])=>{const x=ra[k],y=rb[k],ch=JSON.stringify(x)!==JSON.stringify(y);return `<tr><td>${t}</td><td>${d?fmt(x,d):esc(x??'–')}</td><td class="${ch?'wa':''}">${d?fmt(y,d):esc(y??'–')}</td></tr>`}).join('')}</tbody></table></div><p class="sm mut" style="margin-top:8px">Letak loncatan SWE hanya ada pada desain yang sudah dijalankan.</p></div>
+ <div class="card"><h3>Parameter yang berbeda (${beda.length})</h3><div class="scroll"><table style="margin-top:8px"><thead><tr><th>Parameter</th><th>A</th><th>B</th></tr></thead><tbody>${beda.slice(0,80).map(k=>`<tr><td class="sm">${esc(k)}</td><td class="sm">${esc(fa[k]??'–')}</td><td class="sm wa">${esc(fb[k]??'–')}</td></tr>`).join('')||'<tr><td colspan="3" class="mut">Tidak ada perbedaan parameter.</td></tr>'}</tbody></table></div></div></div>`;}
+
+/* ---------- halaman hasil ---------- */
+const belum=()=>`<div class="card"><h3>Belum ada hasil simulasi untuk desain ini</h3><p class="mut" style="margin-top:6px">Tekan <b>Jalankan</b> di bilah atas. Mode cepat selesai ±10–20 detik, mode penuh ±1 menit, langsung di jendela ini.</p></div>`;
+const basiHTML=()=>`<div id="basi" class="card" style="border-color:var(--wa)" ${S.hasil&&JSON.stringify(S.hasilCfg)!==JSON.stringify(S.cfg)?'':'hidden'}><b class="wa">Parameter sudah diubah sejak simulasi terakhir.</b> Hasil di bawah milik versi sebelumnya; tekan Jalankan untuk memperbarui.</div>`;
+function halRingkasan(){const h=S.hasil;if(!h)return `<div><h1>Ringkasan</h1></div>${belum()}${prevHTML()}`;
+ const A=h.A.find(r=>r.skenario.toLowerCase().includes('rencana'))||h.A.at(-1),C=h.C?.find(r=>r.skenario===A.skenario),b=h.matriks[0],B=h.B.find(r=>r.skema===b.skema),D=h.D?.model||[];
+ const judul=`${esc(h.config.meta.versi_desain)}: pada Q rencana ${fmt(A.Q,0)} m³/s loncatan ${A.status==='tertahan'?'tertahan di kolam olak':'tersapu keluar kolam'}${C?.loncatan_x!=null?`, berawal ${fmt(C.loncatan_x-h.ringkas.x_toe,1)} m dari kaki peluncur`:''}; skema ${esc(b.skema)} unggul dengan skor ${fmt(b.total)}`;
+ return `<div data-hasil><h1>${judul}</h1><p class="mut" style="margin-top:6px">Disimulasikan ${esc(h.meta.waktu)} · mode ${esc(h.meta.mode||'penuh')} · kernel ${esc(h.meta.kernel||'Colab/Python')} · ${fmt(h.meta.durasi_s,1)} s${h.meta.mode==='cepat'?' · <span class="wa">mode cepat untuk eksplorasi; angka laporan memakai mode penuh</span>':''}</p></div>${basiHTML()}
+ <div class="tiles" data-hasil>${[['Q rencana',fmt(h.ringkas.Q_rencana,1)+' m³/s',`H_d ${fmt(h.ringkas.H_d)} m · Q ambang ${fmt(h.ringkas.Q_ambang,0)}`],['Fr₁ / y₂',`${fmt(A.Fr1)} / ${fmt(A.y2)} m`,`air hilir ${fmt(A.TW)} m`],['Letak loncatan (SWE)',C?.loncatan_x!=null?fmt(C.loncatan_x)+' m':'–',`kolam ${fmt(h.ringkas.x_toe)}–${fmt(h.ringkas.x_kolam_akhir)} m`],
+ ['L_j / L_kolam',fmt(A.Lj_Lb),A.Lj_Lb>1?'<span class="wa">perlu perhatian panjang kolam</span>':'<span class="ok">cukup</span>'],['Skema terpilih',esc(b.skema),`Q model ${fmt(B.Q_Ls,1)} L/s · pompa ${fmt(B.pompa_perlu_Ls,0)} L/s`],['Kesebangunan',D.length?fmt(Math.max(...D.map(d=>d.rmse_mm)),1)+' mm':'–','RMSE muka air model vs prototipe']].map(t=>`<div class="tile"><span>${t[0]}</span><b>${t[1]}</b><small>${t[2]}</small></div>`).join('')}</div>
+ <div class="card" data-hasil><h3>Profil muka air pada ${esc(A.skenario)}</h3><div class="fig" id="g-r1"></div>${leg([['var(--air)','muka air SWE'],['var(--kr)','aliran superkritis'],['var(--jg)','zona loncatan 6,1 y₂']])}</div>
+ ${h.peringatan.length?`<div class="card"><h3 class="kr">Peringatan konsistensi</h3><ul>${h.peringatan.map(p=>`<li>${esc(p)}</li>`).join('')}</ul></div>`:''}`;}
+function grafikProfil(id,r,h){const P=r.profil,zmin=Math.min(...P.zb)-1.5,zmax=Math.max(...P.eta)+1.5,sup={x:[],y:[]};P.x.forEach((x,i)=>{if(P.Fr[i]>1&&P.eta[i]-P.zb[i]>.01){sup.x.push(x);sup.y.push(P.eta[i])}});
+ const band=[[h.ringkas.x_toe,h.ringkas.x_kolam_akhir,'var(--air)',.08,'kolam olak']];if(r.loncatan_x!=null)band.push([r.loncatan_x,r.loncatan_x+r.Lj,'var(--jg)',.25,'']);
+ plot(id,{s:[{x:P.x,y:P.zb,fill:1,c:'var(--beton)'},{x:P.x,y:P.eta,c:'var(--air)',w:2.2},{x:sup.x,y:sup.y,dot:1,c:'var(--kr)'}],band,yr:[zmin,zmax],xl:'Jarak (m)',yl:'Elevasi (m)',title:'Profil muka air'});}
+function halA(){const h=S.hasil||S.an;return `<div><h1>A · Hidraulika prototipe</h1><p class="mut">Persamaan pelimpah KP-02, kedalaman konjugasi Bélanger, dan muka air hilir dari kurva balik. ${S.hasil?'':'(Nilai analitis dari parameter yang sedang dibuka.)'}</p></div>${basiHTML()}
+ <div class="card scroll" data-hasil><table class="num"><thead><tr><th>Skenario</th><th>Q</th><th>H</th><th>MAU</th><th>Q utama</th><th>Q samping</th><th>y₁</th><th>v₁</th><th>Fr₁</th><th>y₂</th><th>Air hilir</th><th>L_j</th><th>Status</th></tr></thead><tbody>${h.A.map(r=>`<tr><td>${esc(r.skenario)}</td><td>${fmt(r.Q,1)}</td><td>${fmt(r.H)}</td><td>${fmt(r.MAU)}</td><td>${fmt(r.Q_utama,1)}</td><td>${fmt(r.Q_samping,1)}</td><td>${fmt(r.y1,3)}</td><td>${fmt(r.v1)}</td><td>${fmt(r.Fr1)}</td><td>${fmt(r.y2)}</td><td>${fmt(r.TW)}</td><td>${fmt(r.Lj,1)}</td><td class="${r.status==='tertahan'?'ok':'kr'}">${r.status}</td></tr>`).join('')}</tbody></table><p class="sm mut">Satuan: m³/s, m, m/s.</p></div>
+ <div class="two" data-hasil><div class="card"><h3>Lengkung debit pelimpah</h3><div class="fig" id="g-a1"></div></div><div class="card"><h3>Kondisi loncatan terhadap debit</h3><div class="fig" id="g-a2"></div>${leg([['var(--c1)','y₂ konjugasi'],['var(--c3)','air hilir'],['var(--c2)','L_j / L_kolam','d']])}</div></div>`;}
+function halB(){const h=S.hasil||S.an,ks=Object.keys(h.B[0].cek),warna=['--c1','--c2','--c3','--c4','--c5','--c6'];
+ return `<div><h1>B · Skala dan kriteria efek skala</h1><p class="mut">Besaran model pada Q rencana untuk setiap skema, pemeriksaan kriteria, dan matriks keputusan.</p></div>${basiHTML()}
+ <div class="card scroll" data-hasil><table class="num"><thead><tr><th>Skema</th><th>e</th><th>Q (L/s)</th><th>H_m (mm)</th><th>y₁ (mm)</th><th>y₂ (mm)</th><th>Re₁</th><th>We</th><th>d50 (mm)</th><th>galat (%)</th><th>sumbu (cm)</th><th>panjang (cm)</th><th>pompa (L/s)</th><th>n model</th></tr></thead><tbody>${h.B.map(b=>`<tr><td>${esc(b.skema)}</td><td>${fmt(b.e)}</td><td>${fmt(b.Q_Ls,1)}</td><td>${fmt(b.Hm_mm,1)}</td><td>${fmt(b.y1_mm,1)}</td><td>${fmt(b.y2_mm,0)}</td><td>${fe(b.Re1)}</td><td>${fmt(b.We,0)}</td><td>${fmt(b.d50_mm,2)}</td><td>${fmt(b.galat_pct,1)}</td><td>${fmt(b.W_sumbu_cm,0)}</td><td>${fmt(b.L_domain_cm,0)}</td><td>${fmt(b.pompa_perlu_Ls,0)}</td><td>${fmt(b.n_model,4)}</td></tr>`).join('')}</tbody></table></div>
+ <div class="card scroll" data-hasil><h3>Pemeriksaan kriteria</h3><table style="margin-top:8px"><thead><tr><th>Skema</th>${ks.map(k=>`<th>${esc(k)}</th>`).join('')}</tr></thead><tbody>${h.B.map(b=>`<tr><td>${esc(b.skema)}</td>${ks.map(k=>`<td>${b.cek[k]?'<span class="chip ok">ya</span>':'<span class="chip kr">tidak</span>'}</td>`).join('')}</tr>`).join('')}</tbody></table></div>
+ <div class="two" data-hasil><div class="card"><h3>Re₁ model terhadap debit</h3><div class="fig" id="g-b1"></div></div><div class="card"><h3>Tinggi limpasan model H_m</h3><div class="fig" id="g-b2"></div></div></div>
+ <div data-hasil>${leg(h.config.skema.map((s,i)=>[`var(${warna[i%6]})`,s.nama,s.nL!==s.nh]))}</div>
+ <div class="card" data-hasil><h3>Matriks keputusan</h3>${h.matriks.map((r,i)=>`<div class="bb"><span>${esc(r.skema)}</span><div><i style="width:${r.total/5*100}%;${i===0?'background:var(--jg)':''}"></i></div><b>${fmt(r.total)}</b></div>`).join('')}</div>`;}
+function halC(){const h=S.hasil;if(!h?.C)return `<div><h1>C · Profil muka air</h1></div>${belum()}`;const r=h.C.find(x=>x.skenario===S.skC)||h.C.at(-1);
+ return `<div><h1>C · Profil muka air (persamaan air dangkal 1D)</h1><p class="mut">Kolam dan saluran hilir diisi lebih dulu sampai muka air hilir analitis, seperti prosedur lab.</p></div>${basiHTML()}
+ <div class="card" data-hasil><div class="row"><label>Skenario <select id="c-sk">${h.C.map(x=>`<option ${x===r?'selected':''}>${esc(x.skenario)}</option>`).join('')}</select></label><span class="sm">Q = ${fmt(r.Q,1)} m³/s · loncatan x = <b>${fmt(r.loncatan_x)}</b> m · q keluar/masuk = ${fmt(r.q_out,3)}</span></div><div class="fig" id="g-c1" style="height:380px"></div>${leg([['var(--air)','muka air SWE'],['var(--kr)','superkritis (Fr > 1)'],['var(--jg)','zona loncatan 6,1 y₂']])}</div>
+ <div class="card scroll" data-hasil><table class="num"><thead><tr><th>Skenario</th><th>Q</th><th>Loncatan x (m)</th><th>dari kaki (m)</th><th>MAU SWE</th><th>MAU analitis</th><th>Kolam SWE</th><th>Kolam analitis</th><th>q keluar/masuk</th></tr></thead><tbody>${h.C.map(x=>`<tr><td>${esc(x.skenario)}</td><td>${fmt(x.Q,1)}</td><td>${fmt(x.loncatan_x)}</td><td>${x.loncatan_x!=null?fmt(x.loncatan_x-h.ringkas.x_toe):'–'}</td><td>${fmt(x.mau_swe)}</td><td>${fmt(x.mau_analitis)}</td><td>${fmt(x.kolam_swe)}</td><td>${fmt(x.kolam_analitis)}</td><td>${fmt(x.q_out,3)}</td></tr>`).join('')}</tbody></table>
+ <p class="sm mut" style="margin-top:8px">MAU SWE lebih tinggi dari analitis karena model hidrostatik tidak memodelkan kelengkungan aliran di mercu ogee.</p></div>`;}
+function halD(){const h=S.hasil;if(!h?.D)return `<div><h1>D · Kesebangunan</h1></div>${belum()}`;const D=h.D,m=D.model.find(x=>x.skema===S.skD)||D.model[0];
+ return `<div><h1>D · Uji kesebangunan Froude</h1><p class="mut">Model disimulasikan dalam satuan lab dengan kekasaran diskalakan, lalu dikonversi ke prototipe pada Q = ${fmt(D.Q,1)} m³/s.</p></div>${basiHTML()}
+ <div class="card" data-hasil><h3>Prototipe vs model dikonversi</h3><div class="fig" id="g-d1"></div>${leg([['var(--ink)','prototipe'],...D.model.map((x,i)=>[`var(${['--c2','--c3','--c4','--c5'][i%4]})`,`model ${x.skema}`,1])])}</div>
+ <div class="card scroll" data-hasil><table class="num"><thead><tr><th>Skema</th><th>n_L</th><th>n_h</th><th>n model</th><th>q model (L/s/m)</th><th>RMSE (mm prototipe)</th><th>Loncatan x (m)</th></tr></thead><tbody><tr><td>prototipe</td><td>1</td><td>1</td><td>${fmt(h.config.geometri.n_beton,4)}</td><td>–</td><td>–</td><td>${fmt(D.prototipe.loncatan_x)}</td></tr>${D.model.map(x=>`<tr><td>${esc(x.skema)}</td><td>${x.nL}</td><td>${x.nh}</td><td>${fmt(x.n_model,4)}</td><td>${fmt(x.q_model_Ls_per_m,1)}</td><td>${fmt(x.rmse_mm,1)}</td><td>${fmt(x.loncatan_x)}</td></tr>`).join('')}</tbody></table></div>
+ ${m?`<div class="card" data-hasil><div class="row"><h3>Profil dalam satuan lab</h3><select id="d-sk">${D.model.map(x=>`<option ${x===m?'selected':''}>${esc(x.skema)}</option>`).join('')}</select></div><div class="fig" id="g-d2"></div></div>`:''}
+ <div class="card"><p class="sm">Model air dangkal hanya memuat gravitasi, inersia, dan gesekan, sehingga model tanpa distorsi dan terdistorsi tampak berimpit. Efek distorsi pada panjang loncatan serta efek skala Reynolds dan Weber hanya dapat diukur pada model fisik.</p></div>`;}
+function halE(){const h=S.hasil;if(!h?.E_kekasaran&&!h?.E_startup)return `<div><h1>E · Kepekaan dan start-up</h1></div>${belum()}`;const E=h.E_kekasaran,mx=E?Math.max(...E.baris.map(b=>b.loncatan_x||0)):1,x0=h.ringkas.x_toe;
+ return `<div><h1>E · Kepekaan kekasaran dan prosedur start-up</h1></div>${basiHTML()}
+ ${E?`<div class="card" data-hasil><h3>Letak loncatan menurut bahan model (skema ${esc(E.skema)})</h3><p class="sm mut">Jarak awal loncatan dari kaki peluncur, satuan prototipe.</p>${E.baris.map(b=>`<div class="bb"><span>${esc(b.bahan)} (n ${fmt(b.n_model,4)})</span><div><i style="width:${b.loncatan_x!=null?Math.max(2,(b.loncatan_x-x0)/Math.max(mx-x0,.5)*100):0}%"></i></div><b>${b.loncatan_x!=null?fmt(b.loncatan_x-x0,1)+' m':'–'}</b></div>`).join('')}
+ <div class="scroll" style="margin-top:10px"><table class="num"><thead><tr><th>Bahan</th><th>n model</th><th>n setara prototipe</th><th>Loncatan x (m)</th><th>Muka air kolam (m)</th></tr></thead><tbody>${E.baris.map(b=>`<tr><td>${esc(b.bahan)}</td><td>${fmt(b.n_model,4)}</td><td>${fmt(b.n_setara_proto,4)}</td><td>${fmt(b.loncatan_x)}</td><td>${fmt(b.muka_air_kolam,3)}</td></tr>`).join('')}</tbody></table></div></div>`:''}
+ ${h.E_startup?`<div class="card" data-hasil><h3>Dua kondisi tunak pada Q = ${fmt(h.E_startup.Q,0)} m³/s</h3><div class="fig" id="g-e1"></div>${leg([['var(--air)','hilir terisi dulu'],['var(--kr)','hilir kosong saat start',1]])}<p class="sm" style="margin-top:8px">Hilir terisi: loncatan di x = <b>${fmt(h.E_startup.terisi.loncatan_x)}</b> m. Hilir kosong: ${h.E_startup.kosong.loncatan_x==null?'<b class="kr">loncatan tidak terbentuk</b>, aliran superkritis lolos sampai terjunan':'loncatan di x = '+fmt(h.E_startup.kosong.loncatan_x)+' m'}. Di lab, pintu hilir dinaikkan lebih dulu, lalu debit dinaikkan bertahap.</p></div>`:''}`;}
+function halData(){const h=S.hasil;return `<div><h1>Data dan unduhan</h1><p class="mut">Config dapat dijalankan juga di Google Colab dengan notebook mesin yang sama (opsional, untuk verifikasi atau arsip).</p></div>
+ <div class="card"><h3>Unduh</h3><div class="row" style="margin-top:10px"><button data-dl="cfg">Config desain (.json)</button><button data-dl="hasil" ${h?'':'disabled'}>Hasil lengkap (.json)</button><button data-dl="csvA" ${h||S.an?'':'disabled'}>Tabel A dan B (.csv)</button><button data-dl="csvC" ${h?.C?'':'disabled'}>Profil muka air C (.csv)</button><button id="cp-cfg">Salin config</button></div><p class="sm mut" id="dl-m" style="margin-top:8px"></p></div>
+ <div class="card"><h3>Impor</h3><p class="sm" style="margin-block:6px">Tombol <b>Buka</b> di bilah atas menerima config (.json) dari dasbor ini maupun berkas <code>hasil_karangdoro.json</code> dari Colab; parameter dan hasilnya langsung dimuat.</p></div>
+ <div class="card"><h3>Config yang sedang dibuka</h3><pre>${esc(JSON.stringify(S.cfg,null,1))}</pre></div>`;}
+
+/* ---------- render ---------- */
+function renderTree(){$('tree-i').innerHTML=TREE.map(([g,it])=>`<h3>${g}</h3>`+it.map(([k,t])=>`<button data-pg="${k}" ${k===S.page?'aria-current="page"':''}>${t}${k==='pustaka'?`<i>${S.lib.length}</i>`:''}${['ringkasan','hC','hD','hE'].includes(k)&&S.hasil?'<i>●</i>':''}</button>`).join('')).join('');}
+function render(){hitung();renderTree();const p=S.page,el=$('isi');
+ el.innerHTML=FORM[p]?halForm(p):p==='skenario'?halSkenario():p==='skema'?halSkema():p==='pustaka'?halPustaka():p==='banding'?halBanding():p==='ringkasan'?halRingkasan():p==='hA'?halA():p==='hB'?halB():p==='hC'?halC():p==='hD'?halD():p==='hE'?halE():halData();
+ if($('prev')){gambarPotongan();tilesPrev(S.an);}grafik();tandaiBasi();}
+function grafik(){const h=S.hasil,c=['--c1','--c2','--c3','--c4','--c5','--c6'];
+ if($('g-r1')){const A=h.A.find(r=>r.skenario.toLowerCase().includes('rencana'))||h.A.at(-1),C=h.C?.find(r=>r.skenario===A.skenario);if(C)grafikProfil('g-r1',C,h);}
+ if($('g-c1')){const r=h.C.find(x=>x.skenario===S.skC)||h.C.at(-1);grafikProfil('g-c1',r,h);}
+ const H=S.hasil||S.an;
+ if($('g-a1')){const L=H.lengkung;plot('g-a1',{s:[{x:L.MAU,y:L.Q,c:'var(--ink)'}],vl:[[H.config.hidraulik.side_crest,'var(--mut)'],[H.config.hidraulik.MAB,'var(--air)']],hl:[[H.ringkas.Q_rencana,'var(--kr)','Q rencana']],xl:'Muka air hulu (m)',yl:'Q total (m³/s)'});
+  plot('g-a2',{s:[{x:L.Q,y:L.y2,c:'var(--c1)'},{x:L.Q,y:L.TW,c:'var(--c3)'},{x:L.Q,y:L.Lj_Lb,c:'var(--c2)',d:'6 4'}],hl:[[1,'var(--mut)','']],vl:[[H.ringkas.Q_rencana,'var(--kr)']],xl:'Q (m³/s)',yl:'m atau rasio'});}
+ if($('g-b1')){const KB=H.kurva_B,ss=H.config.skema;plot('g-b1',{ylog:1,s:ss.map((s,i)=>({x:KB.Q,y:KB.skema[s.nama].Re1,c:`var(${c[i%6]})`,d:s.nL!==s.nh?'6 4':null})),hl:[[H.config.kriteria.Re_min,'var(--ink)','batas']],vl:[[H.ringkas.Q_rencana,'var(--kr)']],xl:'Q prototipe (m³/s)',yl:'Re₁'});
+  plot('g-b2',{s:ss.map((s,i)=>({x:KB.Q,y:KB.skema[s.nama].Hm,c:`var(${c[i%6]})`,d:s.nL!==s.nh?'6 4':null})),hl:[[H.config.kriteria.Hm_min,'var(--ink)','batas']],vl:[[H.ringkas.Q_rencana,'var(--kr)']],xl:'Q prototipe (m³/s)',yl:'H_m (mm)'});}
+ if($('g-d1')){const D=h.D,P=D.prototipe.profil,zmin=Math.min(...P.zb)-1.5;plot('g-d1',{s:[{x:P.x,y:P.zb,fill:1,c:'var(--beton)'},{x:P.x,y:P.eta,c:'var(--ink)',w:4},...D.model.map((m,i)=>({x:m.profil.x,y:m.profil.eta,c:`var(${['--c2','--c3','--c4','--c5'][i%4]})`,d:'7 5',w:2}))],yr:[zmin,Math.max(...P.eta)+1.5],xl:'Jarak prototipe (m)',yl:'Elevasi (m)'});
+  const m=D.model.find(x=>x.skema===S.skD)||D.model[0];if(m&&$('g-d2')){const Q=m.profil_lab;plot('g-d2',{s:[{x:Q.x.map((x,i)=>x/m.nL*100),y:Q.zb.map(z=>z*100),fill:1,c:'var(--beton)'},{x:Q.x.map(x=>x/m.nL*100),y:Q.eta.map(z=>z*100),c:'var(--air)'}],hl:[[h.config.lab.dinding*100,'var(--kr)','puncak dinding lab']],yr:[Math.min(...Q.zb)*100-3,Math.max(h.config.lab.dinding*100,Math.max(...Q.eta)*100)+5],xl:'Jarak model (cm)',yl:'Elevasi lab (cm)'});}}
+ if($('g-e1')){const E=h.E_startup,P=E.terisi.profil,P0=E.kosong.profil;plot('g-e1',{s:[{x:P.x,y:P.zb,fill:1,c:'var(--beton)'},{x:P.x,y:P.eta,c:'var(--air)',w:2.2},{x:P0.x,y:P0.eta,c:'var(--kr)',d:'6 4'}],yr:[Math.min(...P.zb)-1.5,Math.max(...P.eta)+1.5],xl:'Jarak (m)',yl:'Elevasi (m)'});}
+}
+
+/* ---------- jalankan (Web Worker) ---------- */
+let worker=null;
+function buatWorker(){try{const src=`${KERNEL.toString()};const K=KERNEL();onmessage=e=>{try{const hs=K.jalankan(e.data.cfg,p=>postMessage({t:'p',p}));postMessage({t:'ok',hs});}catch(err){postMessage({t:'err',m:String(err)})}};`;
+ return new Worker(URL.createObjectURL(new Blob([src],{type:'text/javascript'})));}catch(e){return null;}}
+function jalankan(){if(worker){worker.terminate();worker=null;selesaiRun();info('Simulasi dibatalkan.','err');return;}
+ const w=K.validasi(S.cfg);if(w.length)info('Peringatan: '+w.map(esc).join(' · '),'err');
+ const mode=$('b-mode').value,cfgRun=mode==='cepat'?K.lengkapi({numerik:{dx_p:Math.max(.5,S.cfg.numerik.dx_p),t_end_p:Math.min(300,S.cfg.numerik.t_end_p)}},S.cfg):S.cfg,snap=JSON.parse(JSON.stringify(S.cfg)),t0=Date.now();
+ $('b-run').textContent='Hentikan';$('pg').style.display='block';$('ins').className='run';
+ const prog=p=>{$('pg').firstChild.style.width=(p.p*100).toFixed(1)+'%';$('ins-t').innerHTML=`<b>Menjalankan</b> ${esc(p.label)} · ${(p.p*100).toFixed(0)}% · ${((Date.now()-t0)/1000).toFixed(0)} s`;};
+ const ok=hs=>{hs.meta.mode=mode;S.hasil=hs;S.hasilCfg=snap;ls.set('hasil',{hasil:hs,cfg:snap});selesaiRun();info(`<b>Selesai</b> dalam ${fmt(hs.meta.durasi_s,1)} s (${mode==='cepat'?'mode cepat':'mode penuh'}). Lihat cabang Hasil di kiri.`,'ok');if(FORM[S.page]||['skenario','skema','pustaka','banding','data'].includes(S.page))S.page='ringkasan';render();};
+ worker=buatWorker();
+ if(worker){worker.onmessage=e=>{const d=e.data;if(d.t==='p')prog(d.p);else if(d.t==='ok'){worker.terminate();worker=null;ok(d.hs);}else{worker.terminate();worker=null;selesaiRun();info('Galat: '+esc(d.m),'err');}};worker.postMessage({cfg:cfgRun});}
+ else{info('Menjalankan di utas utama…','run');setTimeout(()=>{try{ok(K.jalankan(cfgRun,()=>{}));}catch(e){selesaiRun();info('Galat: '+esc(e),'err');}},50);}
+}
+function selesaiRun(){$('b-run').textContent='Jalankan';$('pg').style.display='none';}
+
+/* ---------- unduh ---------- */
+function unduhLangsung(nama,data){const tipe=nama.endsWith('.csv')?'text/csv':'application/json',u=URL.createObjectURL(new Blob([data],{type:tipe+';charset=utf-8'})),a=document.createElement('a');a.href=u;a.download=nama;document.body.appendChild(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(u),4000);}
+async function unduh(nama,data){const m=$('dl-m');
+ if(!dl&&!DI_CLAUDE){try{unduhLangsung(nama,data);if(m)m.textContent='Diunduh: '+nama;}catch(e){if(m)m.textContent='Unduhan gagal: '+e;}return;}
+ if(!dl){try{await navigator.clipboard.writeText(data);if(m)m.textContent='Unduhan tidak tersedia di tampilan ini; isi berkas disalin ke papan klip.';}catch(e){if(m)m.textContent='Unduhan tidak tersedia di tampilan ini.';}return;}
+ try{await dl.save({filename:nama,data});if(m)m.textContent='Tersimpan: '+nama;}catch(e){if(m)m.textContent=e.code==='declined'?'Unduhan dibatalkan.':'Unduhan gagal ('+(e.code||e)+').';}}
+const csv=rows=>rows.map(r=>r.map(v=>typeof v==='string'?'"'+v.replace(/"/g,'""')+'"':v).join(',')).join('\n');
+function dlKind(k){const v=(S.cfg.meta.versi_desain||'desain').replace(/[^\w.-]+/g,'_'),h=S.hasil;
+ if(k==='cfg')return unduh(`config_karangdoro_${v}.json`,JSON.stringify(S.cfg,null,1));
+ if(k==='hasil')return unduh(`hasil_karangdoro_${v}.json`,JSON.stringify(h));
+ if(k==='csvA'){const H=h||S.an,ka=['skenario','Q','H','MAU','Q_utama','Q_samping','q','y1','v1','Fr1','y2','TW','Lj','Lj_Lb','status'],kb=['skema','nL','nh','e','Q_Ls','Hm_mm','y1_mm','y2_mm','Re1','We','d50_mm','galat_pct','W_sumbu_cm','L_domain_cm','pompa_perlu_Ls','n_model'];
+  return unduh(`tabel_AB_${v}.csv`,csv([ka,...H.A.map(r=>ka.map(k=>r[k]))])+'\n\n'+csv([kb,...H.B.map(r=>kb.map(k=>r[k]))]));}
+ if(k==='csvC'){const rows=[['skenario','x_m','dasar_m','muka_air_m','kedalaman_m','Froude']];h.C.forEach(r=>r.profil.x.forEach((x,i)=>rows.push([r.skenario,x,r.profil.zb[i],r.profil.eta[i],r.profil.h[i],r.profil.Fr[i]])));return unduh(`profil_C_${v}.csv`,csv(rows));}}
+
+/* ---------- impor ---------- */
+async function imporPustaka(arr){let n=0;for(const d of arr){if(!d||!d.cfg)continue;const id=String(d.id||('d'+Date.now().toString(36)+n)).replace(/[^\w-]/g,'');const doc={versi:String(d.versi||'D-?'),catatan:String(d.catatan||''),proyek:String(d.proyek||''),waktu:String(d.waktu||new Date().toISOString()),cfg:K.lengkapi(d.cfg),ringkas:d.ringkas||null,simulasi:!!d.simulasi};
+ if(db){try{await db.doc('desain/'+id).set(doc);}catch(e){lokal(id,doc);}}else lokal(id,doc);n++;}
+ await muatPustaka();S.page='pustaka';render();info(`${n} desain diimpor ke pustaka.`,'ok');}
+function impor(txt){let o;try{o=JSON.parse(txt);}catch(e){info('Berkas bukan JSON yang sah.','err');return;}
+ if(o.jenis==='pustaka-karangdoro'&&Array.isArray(o.desain)){imporPustaka(o.desain);return;}
+ if(o.config&&o.A&&o.B){S.cfg=K.lengkapi(o.config);S.hasil=o;S.hasilCfg=JSON.parse(JSON.stringify(S.cfg));S.id=null;info(`Hasil <b>${esc(o.config.meta?.versi_desain)}</b> dimuat (${esc(o.meta?.kernel||'Colab/Python')}).`,'ok');S.page='ringkasan';}
+ else{S.cfg=K.lengkapi(o);S.id=null;S.hasil=null;info(`Config <b>${esc(S.cfg.meta.versi_desain)}</b> dimuat. Tekan Jalankan untuk simulasi.`,'ok');S.page='identitas';}
+ S.last=JSON.stringify(S.cfg);riwayat=[];$('b-undo').disabled=true;ubah();render();}
+
+/* ---------- interaksi ---------- */
+const num=v=>{const x=parseFloat(String(v).replace(',','.'));return isFinite(x)?x:0;};
+document.addEventListener('input',e=>{const t=e.target,d=t.dataset;
+ if(d.p){const ref=get(DEF,d.p);set(S.cfg,d.p,typeof ref==='number'?num(t.value):t.value);t.classList.toggle('ubah',JSON.stringify(get(S.cfg,d.p))!==JSON.stringify(ref));ubah();if(d.p==='hidraulik.Q_mode')render();return;}
+ if(d.l){const r=S.cfg[d.l][+d.i];if(d.k==='Qj'){r.Q=t.value==='angka'?(S.an?.A[+d.i]?.Q?+S.an.A[+d.i].Q.toFixed(1):100):t.value;ubah();render();return;}
+  if(d.l==='skema'&&d.k==='nama'){const old=r.nama,sk=S.cfg.matriks.skor;if(sk[old]){sk[t.value]=sk[old];delete sk[old];}const n=S.cfg.numerik;n.skema_uji=n.skema_uji.map(x=>x===old?t.value:x);if(n.skema_kepekaan===old)n.skema_kepekaan=t.value;}
+  r[d.k]=d.k==='nama'?t.value:num(t.value);ubah();if(S.page==='skema')refreshSkema();return;}
+ if(d.w){S.cfg.matriks.bobot[d.w]=num(t.value);ubah();refreshMx();return;}
+ if(d.sk){const ks=Object.keys(S.cfg.matriks.bobot),a=S.cfg.matriks.skor[d.sk]||ks.map(()=>3);a[+d.j]=Math.min(5,Math.max(1,num(t.value)));S.cfg.matriks.skor[d.sk]=a;ubah();refreshMx();return;}
+ if(d.b){const b=S.cfg.numerik.bahan[+d.b];b[d.k]=d.k==='n'?num(t.value):t.value;ubah();return;}
+ if(d.nq){const n=S.cfg.numerik;if(d.nq==='j'){n.Q_uji=t.value==='angka'?Math.round(S.M?.Q_rencana||300):t.value;ubah();render();}else{n.Q_uji=num(t.value);ubah();}return;}
+});
+document.addEventListener('change',e=>{const t=e.target,d=t.dataset;
+ if(d.jl){S.cfg.numerik.jalankan[d.jl]=t.checked;ubah();}
+ if(d.su){const n=S.cfg.numerik;n.skema_uji=t.checked?[...new Set([...n.skema_uji,d.su])]:n.skema_uji.filter(x=>x!==d.su);ubah();}
+ if(d.nk){S.cfg.numerik.skema_kepekaan=t.value;ubah();}
+ if(t.id==='pv-sk'){S.skPilih=t.value;gambarPotongan();}
+ if(t.id==='pv-sm'){S.skemaLab=t.value;gambarPotongan();}
+ if(t.id==='c-sk'){S.skC=t.value;render();}
+ if(t.id==='d-sk'){S.skD=t.value;render();}
+ if(t.id==='cmpA'||t.id==='cmpB'){S.cmp[t.id==='cmpA'?0:1]=t.value;render();}
+ if(t.id==='f-open'&&t.files[0]){const r=new FileReader();r.onload=()=>impor(r.result);r.readAsText(t.files[0]);t.value='';}
+});
+function refreshMx(){const el=$('mx-bar');if(!el)return;const hs=S.an,mx=Math.max(...hs.matriks.map(r=>r.total));el.innerHTML=hs.matriks.map(r=>`<div class="bb"><span>${esc(r.skema)}</span><div><i style="width:${r.total/5*100}%;${r.total===mx?'background:var(--jg)':''}"></i></div><b>${fmt(r.total)}</b></div>`).join('');}
+let tSk=null;function refreshSkema(){clearTimeout(tSk);tSk=setTimeout(()=>{const a=document.activeElement?.id;render();if(a&&$(a)){$(a).focus();const v=$(a).value;try{$(a).setSelectionRange(v.length,v.length)}catch(e){}}},700);}
+document.addEventListener('click',e=>{const t=e.target.closest('button');if(!t)return;const d=t.dataset;
+ if(d.pg){S.page=d.pg;render();window.scrollTo(0,0);if(innerWidth<900)$('tree-d').open=false;return;}
+ if(d.add){if(d.add==='skenario')S.cfg.skenario.push({nama:'Skenario baru',Q:100});if(d.add==='skema'){const n={nama:'1:35',nL:35,nh:35};S.cfg.skema.push(n);}if(d.add==='bahan')S.cfg.numerik.bahan.push({nama:'bahan baru',n:0.011});ubah();render();return;}
+ if(d.del){const L=d.del==='bahan'?S.cfg.numerik.bahan:S.cfg[d.del];if(L.length<=1&&d.del!=='bahan'){info('Minimal satu baris harus ada.','err');return;}const [r]=L.splice(+d.i,1);if(d.del==='skema'){delete S.cfg.matriks.skor[r.nama];const n=S.cfg.numerik;n.skema_uji=n.skema_uji.filter(x=>x!==r.nama);if(n.skema_kepekaan===r.nama)n.skema_kepekaan=S.cfg.skema[0].nama;}ubah();render();return;}
+ if(d.buka){const x=S.lib.find(v=>v.id===d.buka);if(x){S.cfg=K.lengkapi(x.cfg);S.id=x.id;S.last=JSON.stringify(S.cfg);riwayat=[];$('b-undo').disabled=true;const c=ls.get('hasil');S.hasil=c&&JSON.stringify(c.cfg)===JSON.stringify(S.cfg)?c.hasil:null;S.hasilCfg=S.hasil?c.cfg:null;ubah();info(`Desain <b>${esc(x.versi)}</b> dibuka.${S.hasil?'':' Tekan Jalankan untuk simulasi.'}`,'ok');S.page='identitas';render();}return;}
+ if(d.hapus){const x=S.lib.find(v=>v.id===d.hapus);if(x&&t.dataset.yakin){hapus(d.hapus);}else if(x){t.dataset.yakin=1;t.textContent='Yakin hapus?';}return;}
+ if(d.dl){dlKind(d.dl);return;}
+ switch(t.id){
+  case 'b-run':jalankan();break;
+  case 'b-open':$('f-open').click();break;
+  case 'b-new':case 'p-new':S.cfg=K.lengkapi({});S.cfg.meta.versi_desain='D-baru';S.cfg.meta.catatan='';S.id=null;S.hasil=null;S.last=JSON.stringify(S.cfg);riwayat=[];$('b-undo').disabled=true;ubah();S.page='identitas';render();info('Desain baru dari parameter bawaan.','ok');break;
+  case 'b-save':case 'p-save':if(S.id){const x=S.lib.find(v=>v.id===S.id);simpan(S.id,S.cfg.meta.versi_desain,S.cfg.meta.catatan);}else bukaDialog(false);break;
+  case 'b-saveas':bukaDialog(true);break;
+  case 'b-undo':if(riwayat.length){S.cfg=JSON.parse(riwayat.pop());S.last=JSON.stringify(S.cfg);$('b-undo').disabled=!riwayat.length;ls.set('cur',{cfg:S.cfg,id:S.id});render();}break;
+  case 'pv-lab':S.viewLab=!S.viewLab;if(!S.skemaLab)S.skemaLab=(S.an?.matriks[0]?.skema)||S.cfg.skema[0].nama;render();break;
+  case 'cp-cfg':navigator.clipboard.writeText(JSON.stringify(S.cfg,null,1)).then(()=>$('dl-m').textContent='Config disalin; tempelkan ke sel Langkah 2 di Colab bila perlu.').catch(()=>$('dl-m').textContent='Penyalinan ditolak peramban.');break;
+  case 'dlg-x':$('dlg').close();break;
+  case 'p-exp':unduh(`pustaka_karangdoro_${new Date().toISOString().slice(0,10)}.json`,JSON.stringify({jenis:'pustaka-karangdoro',versi:1,desain:S.lib},null,1));break;
+  case 'p-imp':$('f-open').click();break;
+ }});
+let simpanBaru=true;
+function bukaDialog(baru){simpanBaru=baru;$('dlg-h').textContent=baru?'Simpan sebagai versi baru':'Simpan desain';$('dlg-v').value=baru?naikVersi(S.cfg.meta.versi_desain):S.cfg.meta.versi_desain;$('dlg-c').value=baru?'':S.cfg.meta.catatan;$('dlg').showModal();}
+const naikVersi=v=>{const m=String(v).match(/^(.*?)(\d+)$/);return m?m[1]+String(+m[2]+1).padStart(m[2].length,'0'):v+'-2';};
+$('dlg-f').addEventListener('submit',e=>{e.preventDefault();$('dlg').close();simpan(simpanBaru?null:S.id,$('dlg-v').value.trim()||'D-?',$('dlg-c').value.trim());});
+
+/* ---------- mulai ---------- */
+function mulai(d){const c=d?.cfg?d:ls.get('cur');if(c?.cfg){S.cfg=K.lengkapi(c.cfg);S.id=c.id||null;}
+ const hc=ls.get('hasil');if(hc&&JSON.stringify(hc.cfg)===JSON.stringify(S.cfg)){S.hasil=hc.hasil;S.hasilCfg=hc.cfg;}
+ if(d?.page)S.page=d.page;else if(!S.hasil)S.page='mercu';
+ S.last=JSON.stringify(S.cfg);S.skPilih=null;render();
+ if(!S.hasil)info('<b>Petunjuk:</b> ubah parameter di pohon modul kiri, pratinjau analitis langsung berubah, lalu tekan <b>Jalankan</b>. Mode cepat selesai ±15 detik.');
+ S.lib=ls.get('lib')||[];renderTree();
+}
+const hot=self.claude?.hot;hot?.snapshot?.(()=>({cfg:S.cfg,id:S.id,page:S.page}));
+hot?.ready?hot.ready(mulai):mulai(null);
+const labelKer=()=>{$('ker').textContent='Kernel: peramban · simpan: '+(db?'server':'peramban ini');};labelKer();
+(async()=>{if(DI_CLAUDE){try{db=await self.claude.use('db');}catch(e){db=null;}try{dl=await self.claude.use('downloads');}catch(e){dl=null;}}labelKer();await muatPustaka();renderTree();})();
+}
+</script>
+</body></html>
